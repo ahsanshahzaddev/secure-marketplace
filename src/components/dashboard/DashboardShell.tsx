@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, ShieldCheck, UserCog } from 'lucide-react'
+import { LayoutDashboard, Package, ShieldCheck, UserCog } from 'lucide-react'
 import { StatusBadge } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import type { VerificationOverviewDto } from '@/server/services/verification'
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
   { href: '/dashboard/verification', label: 'Verification', icon: ShieldCheck },
   { href: '/dashboard/account', label: 'Account', icon: UserCog },
@@ -76,30 +76,41 @@ export function DashboardShell({
             aria-label="Dashboard navigation"
             className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs lg:flex-col"
           >
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon
-              const active =
-                item.href === '/dashboard'
-                  ? pathname === '/dashboard'
-                  : pathname.startsWith(item.href)
+            {(() => {
+              const items =
+                overview.accountStatus === 'VERIFIED'
+                  ? [
+                      BASE_NAV_ITEMS[0],
+                      { href: '/dashboard/listings', label: 'My Listings', icon: Package },
+                      BASE_NAV_ITEMS[1],
+                      BASE_NAV_ITEMS[2],
+                    ]
+                  : [...BASE_NAV_ITEMS]
+              return items.map((item) => {
+                const Icon = item.icon
+                const active =
+                  item.href === '/dashboard'
+                    ? pathname === '/dashboard'
+                    : pathname.startsWith(item.href)
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
-                    active
-                      ? 'bg-[#0f4c81] text-white'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {item.label}
-                </Link>
-              )
-            })}
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
+                      active
+                        ? 'bg-[#0f4c81] text-white'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                )
+              })
+            })()}
           </nav>
         </aside>
 

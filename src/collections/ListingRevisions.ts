@@ -39,6 +39,14 @@ export const ListingRevisions: CollectionConfig = {
       type: 'textarea',
     },
     {
+      name: 'proposedPhotoIds',
+      type: 'json',
+    },
+    {
+      name: 'proposedEvidenceIds',
+      type: 'json',
+    },
+    {
       name: 'status',
       type: 'select',
       required: true,

@@ -1,3 +1,4 @@
+import type { PayloadRequest } from 'payload'
 import { fileKindSchema, type FileKind } from '@/lib/validation/verification'
 import type { Listing, StoredFile, User } from '@/payload-types'
 import { defaultRateLimitStore } from '../security/rate-limit'
@@ -57,6 +58,11 @@ export function authorizeFileRead(
 
   if (fileDoc.supersededAt) {
     return isAdmin
+  }
+
+  // Revision-staged files not yet promoted to an approved listing stay private to owner/admin.
+  if (getRelId(fileDoc.revision) && !getRelId(fileDoc.listing)) {
+    return isOwner || isAdmin
   }
 
   switch (fileDoc.kind) {
@@ -185,7 +191,10 @@ export async function getAuthorizedFileStreamPayload(
  * Mark a user's active file(s) of a given kind as superseded (e.g., during replacement/resubmission).
  * Admins retain read access for historical application review; users lose access on GET /api/files/[id].
  */
-export async function markFilesSuperseded(fileIds: number[]): Promise<void> {
+export async function markFilesSuperseded(
+  fileIds: number[],
+  req?: PayloadRequest,
+): Promise<void> {
   if (fileIds.length === 0) return
   const payload = await getPayloadClient()
   const nowIso = new Date().toISOString()
@@ -195,6 +204,7 @@ export async function markFilesSuperseded(fileIds: number[]): Promise<void> {
         collection: 'stored-files',
         id,
         overrideAccess: true,
+        req,
         data: { supersededAt: nowIso },
       })
       .catch(() => undefined)

@@ -89,7 +89,26 @@ Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
    - Suspending a user requires a reason (`suspendUserSchema`), forbids targeting self or any `ADMIN`, sets `accountStatus = 'SUSPENDED'`, and revokes all active sessions atomically inside `withPayloadTransaction()`.
    - Reactivation derives the restored status from `user.verifiedAt` and the user's latest `verification-applications` record: `verifiedAt` present (or `APPROVED` app) restores `VERIFIED`; otherwise restores `UNDER_REVIEW`, `MORE_INFO_REQUIRED`, `REJECTED`, or `PENDING` (never promoting unverified users to `VERIFIED`).
 
-## 7. Architecture Decision Records (ADRs)
+## 7. Dynamic Categories, Listing State Machine & Revisions (Phase 5)
+1. **Dynamic Categories (`src/server/services/categories.ts`, `src/lib/validation/listings.ts`):**
+   - Names are validated (2–40 chars, letters/numbers/spaces/`&`/`-`/`,`, rejecting HTML, control chars, and punctuation-only inputs) and normalized with Unicode NFKC, whitespace collapsing, and lowercasing (`normalizedName` unique index).
+   - Verified users can create categories immediately (`POST /api/categories`, rate-limited); concurrent duplicate inserts catch SQLite uniqueness errors and return the existing active category.
+   - Active categories are immediately selectable by verified sellers; inactive categories cannot be selected; public marketplace filters (`listPublicMarketplaceCategories`) include only active categories with at least one `APPROVED` listing.
+2. **Listing State Machine (`resolveListingTransition` in `src/server/services/listings.ts`):**
+   - `DRAFT --(SUBMIT, seller)--> PENDING`
+   - `PENDING --(WITHDRAW, seller)--> DRAFT`
+   - `PENDING --(START_REVIEW, admin in Phase 6)--> UNDER_REVIEW`
+   - `UNDER_REVIEW --(APPROVE, admin in Phase 6)--> APPROVED`
+   - `UNDER_REVIEW --(REJECT, admin in Phase 6)--> REJECTED`
+   - `UNDER_REVIEW --(REQUEST_MORE_INFO, admin in Phase 6)--> DRAFT`
+   - `REJECTED --(EDIT_TO_DRAFT, seller)--> DRAFT`
+   - `APPROVED --(REMOVE, admin in Phase 6)--> REMOVED`
+   - Sellers can delete `DRAFT` and `REJECTED` listings, and toggle `APPROVED` availability (`ACTIVE` | `SOLD`) without admin review.
+3. **Ownership Evidence & Approved Revisions (`src/server/services/revisions.ts`):**
+   - Submission requires 1–8 `LISTING_PHOTO`s and at least 1 ownership evidence file (`OWNERSHIP_INVOICE`, `OWNERSHIP_WARRANTY`, `OWNERSHIP_PHOTO`, or `OWNERSHIP_OTHER` with >=10-char note); a serial number alone is rejected.
+   - On `APPROVED` listings, `price`, `condition`, and `availability` apply immediately via `PATCH /api/listings/[id]/non-material`. Material edits (`title`, `description`, `category`, `serialNumber`, `ownershipNotes`, `photos`, `evidence`) create or update a single open `PENDING` `listing-revisions` row, leaving the live listing visible and unchanged. Newly uploaded revision files stay attached only to `revision` (`listing=null`) and private until `applyRevision()` promotes them atomically inside `withPayloadTransaction()`.
+
+## 8. Architecture Decision Records (ADRs)
 - [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
 - [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
 - [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)

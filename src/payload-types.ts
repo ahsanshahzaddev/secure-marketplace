@@ -236,10 +236,10 @@ export interface Listing {
   id: number;
   seller: number | User;
   title: string;
-  description: string;
-  price: number;
-  condition: 'NEW' | 'LIKE_NEW' | 'GOOD' | 'FAIR' | 'FOR_PARTS';
-  category: number | Category;
+  description?: string | null;
+  price?: number | null;
+  condition?: ('NEW' | 'LIKE_NEW' | 'GOOD' | 'FAIR' | 'FOR_PARTS') | null;
+  category?: (number | null) | Category;
   serialNumber?: string | null;
   ownershipNotes?: string | null;
   status: 'DRAFT' | 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'REMOVED';
@@ -286,6 +286,24 @@ export interface ListingRevision {
   category: number | Category;
   serialNumber?: string | null;
   ownershipNotes?: string | null;
+  proposedPhotoIds?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  proposedEvidenceIds?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   status: 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
   decisions?:
     | {
@@ -691,6 +709,8 @@ export interface ListingRevisionsSelect<T extends boolean = true> {
   category?: T;
   serialNumber?: T;
   ownershipNotes?: T;
+  proposedPhotoIds?: T;
+  proposedEvidenceIds?: T;
   status?: T;
   decisions?:
     | T

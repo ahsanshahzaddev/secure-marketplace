@@ -45,3 +45,8 @@ Modern, professional ecommerce feel for public pages; information-dense and effi
 - Admin routes (`/admin`, `/admin/verifications`, `/admin/users`) and `/api/admin/*` enforce `requireAdmin()` (`assertAdmin(actor)`). Non-admin signed-in users visiting `/admin/*` receive `404` (`notFound()`).
 - Verification transitions follow `SUBMITTED -> UNDER_REVIEW -> APPROVED | REJECTED | MORE_INFO_REQUIRED` atomically inside `withPayloadTransaction`, recording `decisions[]` and sending outbox notifications.
 - Suspending a user requires a reason, revokes all active sessions inside the transaction, and cannot target self or another `ADMIN`. Reactivation derives prior status from `verifiedAt` + latest `verification-applications` (never auto-verifying unverified accounts).
+
+## CATEGORIES, LISTINGS & REVISIONS NOTES (Phase 5)
+- Dynamic categories (`src/server/services/categories.ts`) normalize with Unicode NFKC + whitespace collapse + lowercase (`normalizedName` unique index), handle concurrent duplicates gracefully, and restrict creation to `VERIFIED` users.
+- Listing state transitions go through `resolveListingTransition()` (`src/server/services/listings.ts`). Incomplete `DRAFT` listings save freely; submission requires all fields, 1–8 `LISTING_PHOTO`s, and >=1 ownership evidence file (serial number alone is insufficient).
+- Approved listing edits split into immediate non-material updates (`price`, `condition`, `availability`) and `listing-revisions` for material edits (`title`, `description`, `category`, `serialNumber`, `ownershipNotes`, `photos`, `evidence`). Revision-staged photos remain private until `applyRevision()` promotes them atomically.

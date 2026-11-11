@@ -30,19 +30,16 @@ export const Listings: CollectionConfig = {
     {
       name: 'description',
       type: 'textarea',
-      required: true,
     },
     {
       name: 'price',
       type: 'number',
-      required: true,
       min: 1,
       index: true,
     },
     {
       name: 'condition',
       type: 'select',
-      required: true,
       index: true,
       options: [
         { label: 'New', value: 'NEW' },
@@ -56,7 +53,6 @@ export const Listings: CollectionConfig = {
       name: 'category',
       type: 'relationship',
       relationTo: 'categories',
-      required: true,
       index: true,
     },
     {

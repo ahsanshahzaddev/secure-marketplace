@@ -120,6 +120,12 @@ async function runSeed() {
   console.log(
     `[seed] Starter categories ensured (${createdCategories} created, ${STARTER_CATEGORIES.length - createdCategories} already present).`,
   )
+
+  const wantsDemo = process.argv.includes('--demo') || process.env.SEED_DEMO === 'true'
+  if (wantsDemo) {
+    const { seedDemoData } = await import('./seed-demo')
+    await seedDemoData(payload, adminId)
+  }
 }
 
 runSeed()
