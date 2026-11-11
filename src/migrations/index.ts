@@ -10,6 +10,6 @@ export const migrations = [
   {
     up: migration_20261111_223621_add_application_city.up,
     down: migration_20261111_223621_add_application_city.down,
-    name: '20261111_223621_add_application_city'
+    name: '20261111_223621_add_application_city',
   },
 ];

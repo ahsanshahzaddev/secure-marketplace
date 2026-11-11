@@ -218,7 +218,7 @@ export interface VerificationApplication {
   attemptNumber: number;
   decisions?:
     | {
-        decision: 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUIRED';
+        decision: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUIRED';
         reason: string;
         decidedBy: number | User;
         decidedAt: string;

@@ -1,0 +1,111 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { FileCheck2, LayoutDashboard, LogOut, Shield, Users } from 'lucide-react'
+import { Badge, Button, useToast } from '@/components/ui'
+import { cn } from '@/lib/cn'
+
+const ADMIN_NAV = [
+  { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/admin/verifications', label: 'Verifications', icon: FileCheck2 },
+  { href: '/admin/users', label: 'Users', icon: Users },
+] as const
+
+export function AdminShell({
+  adminName,
+  adminEmail,
+  children,
+}: {
+  adminName: string
+  adminEmail: string
+  children: ReactNode
+}) {
+  const pathname = usePathname()
+  const router = useRouter()
+  const { notify } = useToast()
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  async function handleLogout() {
+    setLoggingOut(true)
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ all: false }),
+      })
+      notify({ title: 'Signed out', variant: 'info' })
+      router.push('/auth/login')
+      router.refresh()
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <div className="grid gap-6 lg:grid-cols-[250px_1fr]">
+        <aside className="flex flex-col justify-between rounded-xl bg-slate-900 p-4 text-slate-100 shadow-sm lg:min-h-[calc(100vh-11rem)]">
+          <div className="space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500/20 text-sky-300">
+                  <Shield className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold tracking-tight text-white">Admin Portal</p>
+                  <p className="text-[11px] text-slate-400">SecureMarket Ops</p>
+                </div>
+              </div>
+              <Badge variant="info" className="border-sky-700 bg-sky-950 text-sky-200">
+                ADMIN
+              </Badge>
+            </div>
+
+            <nav aria-label="Admin navigation" className="flex gap-1 overflow-x-auto lg:flex-col">
+              {ADMIN_NAV.map((item) => {
+                const Icon = item.icon
+                const active =
+                  item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href)
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
+                      active
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </nav>
+          </div>
+
+          <div className="mt-6 border-t border-slate-800 pt-4">
+            <p className="truncate text-sm font-semibold text-white">{adminName}</p>
+            <p className="truncate text-xs text-slate-400">{adminEmail}</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={loggingOut}
+              onClick={handleLogout}
+              className="mt-3 w-full justify-start text-slate-200 hover:bg-slate-800 hover:text-white"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Sign out
+            </Button>
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-6">{children}</div>
+      </div>
+    </div>
+  )
+}

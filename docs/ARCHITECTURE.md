@@ -77,7 +77,19 @@ Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
    - Validates email/phone verification, Pakistani CNIC format, age >= 18, owned non-superseded CNIC front/back & selfie uploads (via `getUserMedia` live capture or labeled fallback), and >= 1 registered passkey.
    - Runs `SimulatedIdentityCheckProvider` (`preCheckResult`: **Automated pre-check (simulated)**), creates a `verification-applications` record (`SUBMITTED`), prevents concurrent active applications, and transitions `users.accountStatus` to `UNDER_REVIEW`. Resubmissions on `MORE_INFO_REQUIRED` or `REJECTED` create a new `attemptNumber` while preserving prior applications and marking replaced files `supersededAt`.
 
-## 6. Architecture Decision Records (ADRs)
+## 6. Admin Portal, Verification Review & User Moderation (Phase 4)
+1. **Admin Shell & Access Protection (`src/app/(admin)/layout.tsx`, `src/components/admin/AdminShell.tsx`):**
+   - Distinct dark-slate sidebar layout (`Dashboard`, `Verifications`, `Users`) separated from the storefront and user dashboard.
+   - Layout redirects `anonymous` to `/auth/login` and returns `notFound()` (`404`) to signed-in non-admin users; every admin page and `/api/admin/*` route independently calls `requireAdmin()` -> `assertAdmin(actor)`.
+2. **Verification Review Workflow (`src/server/services/admin.ts`):**
+   - Strict state machine: `SUBMITTED -> UNDER_REVIEW` (`START_REVIEW`), and `SUBMITTED | UNDER_REVIEW -> APPROVED | REJECTED | MORE_INFO_REQUIRED`. Terminal applications cannot be re-decided; rejected or more-info users submit a new attempt via Phase 3's resubmission flow.
+   - Multi-record updates (`verification-applications` status/decisions + `users` accountStatus/`verifiedAt`) execute atomically inside `withPayloadTransaction()` using Drizzle SQLite `beginTransaction`/`commitTransaction`/`rollbackTransaction`.
+   - Each final decision triggers an email notification through `emailProvider.send(...)` (viewable at `/dev/outbox` in dev).
+3. **User Suspension & Reactivation:**
+   - Suspending a user requires a reason (`suspendUserSchema`), forbids targeting self or any `ADMIN`, sets `accountStatus = 'SUSPENDED'`, and revokes all active sessions atomically inside `withPayloadTransaction()`.
+   - Reactivation derives the restored status from `user.verifiedAt` and the user's latest `verification-applications` record: `verifiedAt` present (or `APPROVED` app) restores `VERIFIED`; otherwise restores `UNDER_REVIEW`, `MORE_INFO_REQUIRED`, `REJECTED`, or `PENDING` (never promoting unverified users to `VERIFIED`).
+
+## 7. Architecture Decision Records (ADRs)
 - [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
 - [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
 - [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)

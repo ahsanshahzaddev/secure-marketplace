@@ -49,9 +49,9 @@ erDiagram
 - **Compound Indexes:** `(owner, kind)`, `(application, kind)`, `(listing, kind)`, `(revision, kind)`.
 
 ### 6. `verification-applications`
-- **Fields:** `user` (rel -> `users`, req, indexed), `status` (`SUBMITTED | UNDER_REVIEW | MORE_INFO_REQUIRED | APPROVED | REJECTED`, default `SUBMITTED`, indexed), `cnicNumber` (text, req, indexed), `dateOfBirth` (date, req), `address` (textarea, req), `city` (text), `preCheckResult` (json), `infoRequestMessage` (textarea), `submittedAt` (date, req, indexed), `attemptNumber` (number, default `1`, min `1`), `decisions[]` (`decision` in `APPROVED | REJECTED | MORE_INFO_REQUIRED`, `reason`, `decidedBy` -> `users`, `decidedAt`).
+- **Fields:** `user` (rel -> `users`, req, indexed), `status` (`SUBMITTED | UNDER_REVIEW | MORE_INFO_REQUIRED | APPROVED | REJECTED`, default `SUBMITTED`, indexed), `cnicNumber` (text, req, indexed), `dateOfBirth` (date, req), `address` (textarea, req), `city` (text), `preCheckResult` (json), `infoRequestMessage` (textarea), `submittedAt` (date, req, indexed), `attemptNumber` (number, default `1`, min `1`), `decisions[]` (`decision` in `UNDER_REVIEW | APPROVED | REJECTED | MORE_INFO_REQUIRED`, `reason`, `decidedBy` -> `users`, `decidedAt`).
 - **Compound Indexes:** `(status, submittedAt)`, `(user, attemptNumber)`.
-- *Migration note (Phase 3):* `20261111_223621_add_application_city` added `city` to `verification_applications` so each submission attempt preserves the applicant's submitted city.
+- *Migration note (Phase 3–4):* `20261111_223621_add_application_city` added `city` to `verification_applications`; Phase 4 added `'UNDER_REVIEW'` to `decisions[].decision` (no SQLite DDL change required since Payload stores `select` columns as `text`).
 
 ### 7. `categories`
 - **Fields:** `name` (text, req), `normalizedName` (text, req, unique, indexed), `slug` (text, req, unique, indexed), `isActive` (checkbox, default `true`, indexed), `createdBy` (rel -> `users`).

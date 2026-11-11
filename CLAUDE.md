@@ -40,3 +40,8 @@ Modern, professional ecommerce feel for public pages; information-dense and effi
 - `GET /api/files/[id]` uses one central `authorizeFileRead()` function and returns `404` on unauthorized or superseded user requests. Superseded KYC documents remain accessible to admins only.
 - Passkey registration (`@simplewebauthn/server` / `@simplewebauthn/browser`) stores single-use `WEBAUTHN_CHALLENGE` tokens in `one-time-tokens` and verifies `rpID`, `expectedOrigin`, and `requireUserVerification: true`. SecureMarket never receives raw biometrics.
 - Identity verification (`/dashboard/verification`) validates all 6 steps server-side before creating `verification-applications` (`SUBMITTED`) and transitioning `users.accountStatus` to `UNDER_REVIEW`. Simulated pre-check (`SimulatedIdentityCheckProvider`) never auto-approves.
+
+## ADMIN PORTAL, VERIFICATION REVIEW & USER MODERATION NOTES (Phase 4)
+- Admin routes (`/admin`, `/admin/verifications`, `/admin/users`) and `/api/admin/*` enforce `requireAdmin()` (`assertAdmin(actor)`). Non-admin signed-in users visiting `/admin/*` receive `404` (`notFound()`).
+- Verification transitions follow `SUBMITTED -> UNDER_REVIEW -> APPROVED | REJECTED | MORE_INFO_REQUIRED` atomically inside `withPayloadTransaction`, recording `decisions[]` and sending outbox notifications.
+- Suspending a user requires a reason, revokes all active sessions inside the transaction, and cannot target self or another `ADMIN`. Reactivation derives prior status from `verifiedAt` + latest `verification-applications` (never auto-verifying unverified accounts).

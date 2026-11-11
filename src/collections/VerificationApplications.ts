@@ -73,6 +73,7 @@ export const VerificationApplications: CollectionConfig = {
       min: 1,
     },
     makeDecisionsField([
+      { label: 'Under Review', value: 'UNDER_REVIEW' },
       { label: 'Approved', value: 'APPROVED' },
       { label: 'Rejected', value: 'REJECTED' },
       { label: 'More Info Required', value: 'MORE_INFO_REQUIRED' },

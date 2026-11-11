@@ -1,3 +1,4 @@
+import type { PayloadRequest } from 'payload'
 import type { User } from '@/payload-types'
 import { resolveSessionUserWithPayload } from '../security/session-lookup'
 import { generateOpaqueToken, hashSecretToken } from '../security/tokens'
@@ -93,7 +94,10 @@ export async function revokeSessionByToken(rawToken: string | null | undefined):
   })
 }
 
-export async function revokeAllUserSessions(userId: number): Promise<number> {
+export async function revokeAllUserSessions(
+  userId: number,
+  req?: PayloadRequest,
+): Promise<number> {
   const payload = await getPayloadClient()
   const nowIso = new Date().toISOString()
   let revokedCount = 0
@@ -106,6 +110,7 @@ export async function revokeAllUserSessions(userId: number): Promise<number> {
       },
       limit: 50,
       overrideAccess: true,
+      req,
     })
 
     if (active.docs.length === 0) break
@@ -115,6 +120,7 @@ export async function revokeAllUserSessions(userId: number): Promise<number> {
         collection: 'sessions',
         id: session.id,
         overrideAccess: true,
+        req,
         data: { revokedAt: nowIso },
       })
       revokedCount += 1
