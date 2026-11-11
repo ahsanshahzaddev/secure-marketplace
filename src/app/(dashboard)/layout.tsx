@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { getCurrentActor } from '@/server/services'
+import { DashboardShell } from '@/components/dashboard/DashboardShell'
+import { getCurrentActor, getVerificationOverview } from '@/server/services'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,9 +13,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   if (actor.accountStatus === 'SUSPENDED') {
     redirect('/auth/status?suspended=1')
   }
-  if (actor.kind !== 'admin' && actor.accountStatus !== 'VERIFIED') {
-    redirect('/auth/status')
-  }
 
-  return <>{children}</>
+  const overview = await getVerificationOverview(actor)
+  return <DashboardShell overview={overview}>{children}</DashboardShell>
 }

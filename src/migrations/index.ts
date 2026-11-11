@@ -1,9 +1,15 @@
 import * as migration_20261111_220653_initial_schema from './20261111_220653_initial_schema';
+import * as migration_20261111_223621_add_application_city from './20261111_223621_add_application_city';
 
 export const migrations = [
   {
     up: migration_20261111_220653_initial_schema.up,
     down: migration_20261111_220653_initial_schema.down,
-    name: '20261111_220653_initial_schema'
+    name: '20261111_220653_initial_schema',
+  },
+  {
+    up: migration_20261111_223621_add_application_city.up,
+    down: migration_20261111_223621_add_application_city.down,
+    name: '20261111_223621_add_application_city'
   },
 ];

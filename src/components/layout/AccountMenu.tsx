@@ -82,15 +82,27 @@ export function AccountMenu({ actor }: { actor: HeaderActorSummary }) {
             >
               Account Status
             </Link>
-            {actor.accountStatus === 'VERIFIED' || actor.role === 'ADMIN' ? (
-              <Link
-                href="/dashboard"
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
-              >
-                Dashboard
-              </Link>
+            {actor.accountStatus !== 'SUSPENDED' ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                >
+                  Dashboard
+                </Link>
+                {actor.accountStatus !== 'VERIFIED' ? (
+                  <Link
+                    href="/dashboard/verification"
+                    role="menuitem"
+                    onClick={() => setOpen(false)}
+                    className="rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  >
+                    Identity Verification
+                  </Link>
+                ) : null}
+              </>
             ) : null}
             {actor.role === 'ADMIN' ? (
               <Link

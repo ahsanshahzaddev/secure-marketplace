@@ -48,6 +48,10 @@ export const VerificationApplications: CollectionConfig = {
       required: true,
     },
     {
+      name: 'city',
+      type: 'text',
+    },
+    {
       name: 'preCheckResult',
       type: 'json',
     },

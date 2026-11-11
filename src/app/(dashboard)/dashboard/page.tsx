@@ -1,31 +1,85 @@
 import Link from 'next/link'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, StatusBadge } from '@/components/ui'
+import { CheckCircle2, Circle } from 'lucide-react'
+import { VerificationStatusBanner } from '@/components/dashboard/VerificationStatusBanner'
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui'
+import { getCurrentActor, getVerificationOverview } from '@/server/services'
 
-export default function DashboardShellPage() {
+export const dynamic = 'force-dynamic'
+
+export default async function DashboardOverviewPage() {
+  const actor = await getCurrentActor()
+  const overview = await getVerificationOverview(actor)
+
+  const milestones = [
+    { label: 'Email address verified', done: overview.emailVerified, href: '/auth/verify-email' },
+    { label: 'Phone OTP verified (simulated)', done: overview.phoneVerified, href: '/auth/verify-phone' },
+    {
+      label: 'CNIC front & back uploaded',
+      done: Boolean(overview.activeFiles.cnicFront && overview.activeFiles.cnicBack) || overview.accountStatus === 'VERIFIED',
+      href: '/dashboard/verification',
+    },
+    {
+      label: 'Selfie captured',
+      done: Boolean(overview.activeFiles.selfie) || overview.accountStatus === 'VERIFIED',
+      href: '/dashboard/verification',
+    },
+    {
+      label: 'Device passkey registered (WebAuthn)',
+      done: overview.passkeys.length > 0,
+      href: '/dashboard/verification',
+    },
+    {
+      label: 'Application submitted & reviewed',
+      done: overview.accountStatus === 'VERIFIED',
+      href: '/dashboard/verification',
+    },
+  ]
+
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Dashboard Overview</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Track your identity verification progress and account standing.
+        </p>
+      </div>
+
+      <VerificationStatusBanner overview={overview} />
+
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>Verified User Dashboard</CardTitle>
-            <StatusBadge status="PENDING" />
-          </div>
+          <CardTitle>Verification Checklist</CardTitle>
           <CardDescription>
-            Identity verification submission, profile management, listing creation, and messaging
-            will be wired across Phases 3, 5, 7, and 8.
+            Every requirement is validated server-side before submission.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4 text-sm text-slate-600">
-          <p>
-            Protected user routes enforce server-side session authentication and account status
-            verification in the service layer.
-          </p>
-          <Link
-            href="/"
-            className="inline-flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 hover:bg-slate-50"
-          >
-            Back to Marketplace
-          </Link>
+        <CardContent>
+          <ul className="divide-y divide-slate-100">
+            {milestones.map((item) => (
+              <li key={item.label} className="flex items-center justify-between gap-3 py-3 text-sm">
+                <div className="flex items-center gap-2.5">
+                  {item.done ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                  ) : (
+                    <Circle className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
+                  )}
+                  <span className={item.done ? 'font-medium text-slate-900' : 'text-slate-600'}>
+                    {item.label}
+                  </span>
+                </div>
+                {item.done ? (
+                  <Badge variant="success">Complete</Badge>
+                ) : (
+                  <Link
+                    href={item.href}
+                    className="text-xs font-medium text-[#0f4c81] hover:underline"
+                  >
+                    Complete →
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
     </div>

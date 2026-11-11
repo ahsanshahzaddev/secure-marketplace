@@ -61,14 +61,14 @@ export function getPostLoginRedirect(user: {
   if (user.accountStatus === 'PENDING') {
     if (!user.emailVerified) return '/auth/verify-email'
     if (!user.phoneVerified) return '/auth/verify-phone'
-    return '/auth/status'
+    return '/dashboard/verification'
   }
   if (
     user.accountStatus === 'UNDER_REVIEW' ||
     user.accountStatus === 'MORE_INFO_REQUIRED' ||
     user.accountStatus === 'REJECTED'
   ) {
-    return '/auth/status'
+    return '/dashboard/verification'
   }
   return '/dashboard'
 }

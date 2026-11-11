@@ -34,3 +34,9 @@ Modern, professional ecommerce feel for public pages; information-dense and effi
 - Sessions use CSPRNG opaque tokens stored as HMAC-SHA256 hashes in `sessions` (`sm_session` HttpOnly cookie). Suspended accounts are rejected on login and have active sessions invalidated on sight.
 - Server-side guards: `getCurrentActor()`, `requireUser()`, `requireVerified()`, `requireAdmin()` in `src/server/services/auth-context.ts`, plus layout guards in `src/app/(dashboard)/layout.tsx` and `src/app/(admin)/layout.tsx`.
 - Email verification (24h, single-use) and simulated phone OTP (6-digit, 10m, max 5 attempts) and password reset (30m, revokes all sessions) record messages in `data/dev-outbox.json` for `/dev/outbox` (development only).
+
+## PRIVATE STORAGE, WEBAUTHN & VERIFICATION NOTES (Phase 3)
+- Private uploads go through `POST /api/files` (`src/server/storage/files.ts`, `src/server/services/files.ts`) to `PRIVATE_STORAGE_DIR` (`private-storage/`) under random UUID keys. Images are re-encoded via `sharp` to strip EXIF/GPS metadata; SVGs and executables are rejected.
+- `GET /api/files/[id]` uses one central `authorizeFileRead()` function and returns `404` on unauthorized or superseded user requests. Superseded KYC documents remain accessible to admins only.
+- Passkey registration (`@simplewebauthn/server` / `@simplewebauthn/browser`) stores single-use `WEBAUTHN_CHALLENGE` tokens in `one-time-tokens` and verifies `rpID`, `expectedOrigin`, and `requireUserVerification: true`. SecureMarket never receives raw biometrics.
+- Identity verification (`/dashboard/verification`) validates all 6 steps server-side before creating `verification-applications` (`SUBMITTED`) and transitioning `users.accountStatus` to `UNDER_REVIEW`. Simulated pre-check (`SimulatedIdentityCheckProvider`) never auto-approves.

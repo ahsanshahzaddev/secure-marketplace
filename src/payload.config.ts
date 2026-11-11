@@ -25,6 +25,8 @@ export default buildConfig({
     client: {
       url: env.DATABASE_URL,
     },
+    busyTimeout: 5000,
+    wal: true,
     // Strict migration-driven schema changes (no auto-push in dev or prod).
     push: false,
     migrationDir: path.resolve(dirname, 'migrations'),

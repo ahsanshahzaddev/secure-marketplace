@@ -23,6 +23,8 @@
     "@node-rs/argon2": "2.2.2",
     "@payloadcms/db-sqlite": "3.93.0",
     "@payloadcms/next": "3.93.0",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "cross-env": "10.1.0",
     "graphql": "16.15.0",
     "lucide-react": "1.72.0",

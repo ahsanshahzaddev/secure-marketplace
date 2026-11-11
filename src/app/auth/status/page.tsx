@@ -145,9 +145,17 @@ export default async function AccountStatusPage({
                     Current status: {user.accountStatus}
                   </p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Protected marketplace features require an approved VERIFIED account. Identity
-                    application submission (CNIC, selfie, WebAuthn) arrives in Phase 3.
+                    Protected marketplace features require an approved VERIFIED account. Complete or
+                    review your identity verification application in the dashboard.
                   </p>
+                  <div className="mt-3">
+                    <Link
+                      href="/dashboard/verification"
+                      className="inline-flex h-9 items-center rounded-lg bg-[#0f4c81] px-4 text-xs font-medium text-white hover:bg-[#0c3d68]"
+                    >
+                      Go to Identity Verification
+                    </Link>
+                  </div>
                 </div>
               </div>
             )}

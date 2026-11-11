@@ -203,6 +203,7 @@ export interface VerificationApplication {
   cnicNumber: string;
   dateOfBirth: string;
   address: string;
+  city?: string | null;
   preCheckResult?:
     | {
         [k: string]: unknown;
@@ -618,6 +619,7 @@ export interface VerificationApplicationsSelect<T extends boolean = true> {
   cnicNumber?: T;
   dateOfBirth?: T;
   address?: T;
+  city?: T;
   preCheckResult?: T;
   infoRequestMessage?: T;
   submittedAt?: T;

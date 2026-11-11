@@ -25,5 +25,5 @@ private-storage/
 npm-debug.log*
 pnpm-debug.log*
 coverage/
-.tsbuildinfo
+*.tsbuildinfo
 next-env.d.ts

@@ -13,6 +13,7 @@ Verified against the npm registry (`pnpm view`) and Payload CMS peerDependency d
 | `graphql` | `16.15.0` | npm `graphql@^16.8.1`; required peer of `payload` and `@payloadcms/next` (v17 excluded) |
 | `@node-rs/argon2` | `2.2.2` | npm `@node-rs/argon2@2.2.2`; prebuilt N-API binary verified on Node `v26.13.0` |
 | `zod` | `4.6.7` | npm `zod@4.6.7` |
+| `@simplewebauthn/server` / `@simplewebauthn/browser` | `14.1.0` / `14.0.0` | npm exact pins; WebAuthn registration & server attestation verification |
 | `typescript` | `5.9.3` | Satisfies `@typescript-eslint/parser` (`<6.1.0`) |
 | `eslint` / `eslint-config-next` | `9.39.5` / `16.4.6` | Satisfies `eslint-plugin-react` / `jsx-a11y` / `import` (`^9`) |
 | `tailwindcss` / `@tailwindcss/postcss` | `4.3.5` | Tailwind v4 PostCSS integration |
@@ -65,7 +66,18 @@ Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
    - Phone verification (`PHONE_OTP`, 6-digit code, 10m TTL, max 5 attempts) is explicitly simulated via `DevOutboxSmsProvider` and displayed at `/dev/outbox`.
 4. **Security Headers:** Configured in `next.config.ts` (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` allowing `camera=(self)` for Phase 3 selfie capture, `Content-Security-Policy`, and production `Strict-Transport-Security`).
 
-## 5. Architecture Decision Records (ADRs)
+## 5. Private Storage, WebAuthn & Verification Flow (Phase 3)
+1. **Private File Storage (`src/server/storage/files.ts`, `src/server/services/files.ts`):**
+   - `POST /api/files` authenticates the actor, enforces rate limits, inspects magic bytes + file extensions (JPEG/PNG/WebP <= 5 MB; PDF <= 8 MB only for ownership document kinds; SVGs/HTML/executables rejected), re-encodes images with `sharp` (auto-orienting and stripping all EXIF/GPS metadata), and stores bytes under random UUID keys inside `PRIVATE_STORAGE_DIR`.
+   - `GET /api/files/[id]` delegates to `authorizeFileRead(actor, fileDoc, context)` and returns `404` on any unauthorized or superseded-by-user read so file existence is never leaked. Superseded files remain readable by admins for reviewing historical application attempts. `cleanupOrphanedFiles()` removes unattached uploads past cutoff age.
+2. **WebAuthn Passkeys (`src/server/services/webauthn.ts`):**
+   - `POST /api/webauthn/register/options` generates platform-preferred options with `userVerification: 'required'` and stores a 5-minute single-use `WEBAUTHN_CHALLENGE` in `one-time-tokens`.
+   - `POST /api/webauthn/register/verify` consumes the challenge immediately, validates `expectedOrigin` and `rpID` from `APP_URL`, and stores the public key credential in `webauthn-credentials`. SecureMarket never receives raw biometrics. Requires `localhost` or `HTTPS`.
+3. **Identity Verification & Resubmission (`src/server/services/verification.ts`, `/dashboard/verification`):**
+   - Validates email/phone verification, Pakistani CNIC format, age >= 18, owned non-superseded CNIC front/back & selfie uploads (via `getUserMedia` live capture or labeled fallback), and >= 1 registered passkey.
+   - Runs `SimulatedIdentityCheckProvider` (`preCheckResult`: **Automated pre-check (simulated)**), creates a `verification-applications` record (`SUBMITTED`), prevents concurrent active applications, and transitions `users.accountStatus` to `UNDER_REVIEW`. Resubmissions on `MORE_INFO_REQUIRED` or `REJECTED` create a new `attemptNumber` while preserving prior applications and marking replaced files `supersededAt`.
+
+## 6. Architecture Decision Records (ADRs)
 - [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
 - [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
 - [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)
