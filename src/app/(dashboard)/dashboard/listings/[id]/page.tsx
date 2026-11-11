@@ -78,6 +78,11 @@ export default async function SellerListingDetailPage({
           <p className="mt-1 text-xs">
             Your live listing stays visible while changes are reviewed.
           </p>
+          {listing.activeRevision.status === 'PENDING' && listing.activeRevision.reason ? (
+            <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
+              Administrator requested info: {listing.activeRevision.reason}
+            </p>
+          ) : null}
         </div>
       ) : null}
 

@@ -7,6 +7,7 @@ import { defaultRateLimitStore } from '../security/rate-limit'
 import { assertVerified, type Actor } from './actor'
 import { toCategoryDto, type CategoryDto } from './dto'
 import { ConflictError, RateLimitError } from './errors'
+import { listPublicApprovedListingDocs } from './listings'
 import { getPayloadClient } from './payload-client'
 
 /**
@@ -34,20 +35,14 @@ export async function listSelectableCategories(actor: Actor): Promise<CategoryDt
 
 /**
  * Public marketplace filter categories: only active categories that have
- * at least one APPROVED listing.
+ * at least one publicly visible APPROVED listing (verified, non-suspended seller).
  */
 export async function listPublicMarketplaceCategories(): Promise<CategoryDto[]> {
   const payload = await getPayloadClient()
-  const approvedListings = await payload.find({
-    collection: 'listings',
-    where: { status: { equals: 'APPROVED' } },
-    limit: 500,
-    depth: 0,
-    overrideAccess: true,
-  })
+  const visibleListings = await listPublicApprovedListingDocs({ limit: 500 })
 
   const categoryIds = new Set<number>()
-  for (const doc of approvedListings.docs) {
+  for (const doc of visibleListings) {
     const catId = typeof doc.category === 'object' && doc.category !== null ? doc.category.id : doc.category
     if (typeof catId === 'number') {
       categoryIds.add(catId)

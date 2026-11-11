@@ -1,5 +1,6 @@
 export * from './actor'
 export * from './admin'
+export * from './admin-products'
 export * from './auth'
 export * from './auth-context'
 export * from './categories'

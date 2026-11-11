@@ -248,7 +248,7 @@ export interface Listing {
   infoRequestMessage?: string | null;
   decisions?:
     | {
-        decision: 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUIRED' | 'REMOVED';
+        decision: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUIRED' | 'REMOVED' | 'RESTORED';
         reason: string;
         decidedBy: number | User;
         decidedAt: string;
@@ -307,7 +307,7 @@ export interface ListingRevision {
   status: 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
   decisions?:
     | {
-        decision: 'APPROVED' | 'REJECTED';
+        decision: 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUIRED';
         reason: string;
         decidedBy: number | User;
         decidedAt: string;

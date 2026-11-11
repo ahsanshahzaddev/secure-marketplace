@@ -36,6 +36,7 @@ const STATUS_BADGE_MAP: Record<string, { label: string; variant: BadgeVariant }>
   MORE_INFO_REQUIRED: { label: 'More Info Required', variant: 'warning' },
   VERIFIED: { label: 'Verified', variant: 'success' },
   APPROVED: { label: 'Approved', variant: 'success' },
+  RESTORED: { label: 'Restored', variant: 'success' },
   ACTIVE: { label: 'Active', variant: 'success' },
   SOLD: { label: 'Sold', variant: 'neutral' },
   REJECTED: { label: 'Rejected', variant: 'danger' },

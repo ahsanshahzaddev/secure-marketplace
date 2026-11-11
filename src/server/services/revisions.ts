@@ -1,4 +1,5 @@
 import { EVIDENCE_FILE_KINDS, upsertRevisionSchema } from '@/lib/validation/listings'
+import type { ListingRevision } from '@/payload-types'
 import { assertAdmin, assertOwner, assertVerified, type Actor } from './actor'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { markFilesSuperseded } from './files'
@@ -84,6 +85,7 @@ export async function upsertListingRevision(
           ownershipNotes: input.ownershipNotes || null,
           proposedPhotoIds: uniquePhotoIds,
           proposedEvidenceIds: uniqueEvidenceIds,
+          reason: null,
         },
       })
       revisionId = openRev.id
@@ -199,6 +201,119 @@ export async function withdrawListingRevision(
 }
 
 /**
+ * Move a PENDING revision into UNDER_REVIEW with optional stale-state check.
+ */
+export async function startRevisionReview(
+  actor: Actor,
+  revisionId: number,
+  options: { expectedStatus?: ListingRevision['status'] } = {},
+): Promise<void> {
+  const admin = assertAdmin(actor)
+  const payload = await getPayloadClient()
+
+  await withPayloadTransaction(payload, async (req) => {
+    const rev = await payload
+      .findByID({ collection: 'listing-revisions', id: revisionId, overrideAccess: true, req })
+      .catch(() => null)
+    if (!rev) throw new NotFoundError('Listing revision not found.')
+    if (options.expectedStatus && rev.status !== options.expectedStatus) {
+      throw new ConflictError(
+        `Revision status changed concurrently (expected ${options.expectedStatus}, found ${rev.status}). Refresh and try again.`,
+      )
+    }
+    if (rev.status !== 'PENDING') {
+      throw new ConflictError(`Cannot start review when revision status is ${rev.status}.`)
+    }
+
+    const existingDecisions = (Array.isArray(rev.decisions) ? rev.decisions : []).map((d) => ({
+      decision: d.decision,
+      reason: d.reason,
+      decidedBy: getRelId(d.decidedBy) ?? admin.userId,
+      decidedAt: d.decidedAt,
+    }))
+
+    await payload.update({
+      collection: 'listing-revisions',
+      id: rev.id,
+      overrideAccess: true,
+      req,
+      data: {
+        status: 'UNDER_REVIEW',
+        decisions: [
+          ...existingDecisions,
+          {
+            decision: 'UNDER_REVIEW',
+            reason: 'Started administrator review.',
+            decidedBy: admin.userId,
+            decidedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    })
+  })
+}
+
+/**
+ * Request additional information for an UNDER_REVIEW revision.
+ * Returns the revision to PENDING so the seller can update and resubmit while the live listing remains untouched.
+ */
+export async function requestRevisionMoreInfo(
+  actor: Actor,
+  revisionId: number,
+  message: string,
+  options: { expectedStatus?: ListingRevision['status'] } = {},
+): Promise<void> {
+  const admin = assertAdmin(actor)
+  const trimmed = message.trim()
+  if (trimmed.length < 5) {
+    throw new ValidationError('Explain what additional information is needed (at least 5 characters).')
+  }
+  const payload = await getPayloadClient()
+
+  await withPayloadTransaction(payload, async (req) => {
+    const rev = await payload
+      .findByID({ collection: 'listing-revisions', id: revisionId, overrideAccess: true, req })
+      .catch(() => null)
+    if (!rev) throw new NotFoundError('Listing revision not found.')
+    if (options.expectedStatus && rev.status !== options.expectedStatus) {
+      throw new ConflictError(
+        `Revision status changed concurrently (expected ${options.expectedStatus}, found ${rev.status}). Refresh and try again.`,
+      )
+    }
+    if (rev.status !== 'UNDER_REVIEW') {
+      throw new ConflictError(`Cannot request more info when revision status is ${rev.status}.`)
+    }
+
+    const existingDecisions = (Array.isArray(rev.decisions) ? rev.decisions : []).map((d) => ({
+      decision: d.decision,
+      reason: d.reason,
+      decidedBy: getRelId(d.decidedBy) ?? admin.userId,
+      decidedAt: d.decidedAt,
+    }))
+
+    await payload.update({
+      collection: 'listing-revisions',
+      id: rev.id,
+      overrideAccess: true,
+      req,
+      data: {
+        status: 'PENDING',
+        reason: trimmed,
+        decisions: [
+          ...existingDecisions,
+          {
+            decision: 'MORE_INFO_REQUIRED',
+            reason: trimmed,
+            decidedBy: admin.userId,
+            decidedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    })
+  })
+}
+
+/**
  * Atomically apply an open listing revision onto its parent APPROVED listing,
  * promoting revision-staged files and superseding removed files.
  */
@@ -206,6 +321,7 @@ export async function applyRevision(
   actor: Actor,
   revisionId: number,
   reason = 'Revision approved by administrator.',
+  options: { expectedStatus?: ListingRevision['status']; requireUnderReview?: boolean } = {},
 ): Promise<SellerListingDto> {
   const admin = assertAdmin(actor)
   const payload = await getPayloadClient()
@@ -216,6 +332,14 @@ export async function applyRevision(
       .catch(() => null)
     if (!rev) {
       throw new NotFoundError('Listing revision not found.')
+    }
+    if (options.expectedStatus && rev.status !== options.expectedStatus) {
+      throw new ConflictError(
+        `Revision status changed concurrently (expected ${options.expectedStatus}, found ${rev.status}). Refresh and try again.`,
+      )
+    }
+    if (options.requireUnderReview && rev.status !== 'UNDER_REVIEW') {
+      throw new ConflictError('Start review before approving this revision.')
     }
     if (rev.status !== 'PENDING' && rev.status !== 'UNDER_REVIEW') {
       throw new ConflictError('Only PENDING or UNDER_REVIEW revisions can be applied.')
@@ -364,6 +488,7 @@ export async function rejectRevision(
   actor: Actor,
   revisionId: number,
   reason: string,
+  options: { expectedStatus?: ListingRevision['status']; requireUnderReview?: boolean } = {},
 ): Promise<void> {
   const admin = assertAdmin(actor)
   if (reason.trim().length < 5) {
@@ -376,6 +501,14 @@ export async function rejectRevision(
       .findByID({ collection: 'listing-revisions', id: revisionId, overrideAccess: true, req })
       .catch(() => null)
     if (!rev) throw new NotFoundError('Listing revision not found.')
+    if (options.expectedStatus && rev.status !== options.expectedStatus) {
+      throw new ConflictError(
+        `Revision status changed concurrently (expected ${options.expectedStatus}, found ${rev.status}). Refresh and try again.`,
+      )
+    }
+    if (options.requireUnderReview && rev.status !== 'UNDER_REVIEW') {
+      throw new ConflictError('Start review before rejecting this revision.')
+    }
     if (rev.status !== 'PENDING' && rev.status !== 'UNDER_REVIEW') {
       throw new ConflictError('Only open revisions can be rejected.')
     }

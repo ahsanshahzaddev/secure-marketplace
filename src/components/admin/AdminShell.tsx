@@ -3,14 +3,26 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { FileCheck2, LayoutDashboard, LogOut, Shield, Users } from 'lucide-react'
+import {
+  ClipboardCheck,
+  FileCheck2,
+  FolderTree,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  Shield,
+  Users,
+} from 'lucide-react'
 import { Badge, Button, useToast } from '@/components/ui'
 import { cn } from '@/lib/cn'
 
 const ADMIN_NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/admin/verifications', label: 'Verifications', icon: FileCheck2 },
-  { href: '/admin/users', label: 'Users', icon: Users },
+  { href: '/admin/verifications', label: 'Verification review', icon: FileCheck2 },
+  { href: '/admin/products/review', label: 'Product review', icon: ClipboardCheck },
+  { href: '/admin/products', label: 'Product management', icon: Package },
+  { href: '/admin/categories', label: 'Category management', icon: FolderTree },
+  { href: '/admin/users', label: 'User management', icon: Users },
 ] as const
 
 export function AdminShell({
@@ -67,7 +79,13 @@ export function AdminShell({
               {ADMIN_NAV.map((item) => {
                 const Icon = item.icon
                 const active =
-                  item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href)
+                  item.href === '/admin'
+                    ? pathname === '/admin'
+                    : item.href === '/admin/products'
+                      ? pathname === '/admin/products' ||
+                        (pathname.startsWith('/admin/products/') &&
+                          !pathname.startsWith('/admin/products/review'))
+                      : pathname.startsWith(item.href)
                 return (
                   <Link
                     key={item.href}

@@ -48,6 +48,7 @@ export function authorizeFileRead(
   fileDoc: StoredFile,
   context: {
     listingStatus?: Listing['status'] | null
+    listingSellerAccountStatus?: User['accountStatus'] | null
     ownerAccountStatus?: User['accountStatus'] | null
   } = {},
 ): boolean {
@@ -75,9 +76,11 @@ export function authorizeFileRead(
     case 'OWNERSHIP_OTHER':
       return isOwner || isAdmin
 
-    case 'LISTING_PHOTO':
-      if (context.listingStatus === 'APPROVED') return true
+    case 'LISTING_PHOTO': {
+      const sellerStatus = context.listingSellerAccountStatus ?? context.ownerAccountStatus ?? null
+      if (context.listingStatus === 'APPROVED' && sellerStatus === 'VERIFIED') return true
       return isOwner || isAdmin
+    }
 
     case 'AVATAR':
       if (context.ownerAccountStatus === 'VERIFIED') return true
@@ -164,8 +167,22 @@ export async function getAuthorizedFileStreamPayload(
   const ownerDoc = typeof fileDoc.owner === 'object' ? fileDoc.owner : null
   const listingDoc = typeof fileDoc.listing === 'object' ? fileDoc.listing : null
 
+  let listingSellerAccountStatus: User['accountStatus'] | null = null
+  if (listingDoc) {
+    const sellerId = getRelId(listingDoc.seller)
+    if (sellerId && ownerDoc && sellerId === ownerDoc.id) {
+      listingSellerAccountStatus = ownerDoc.accountStatus
+    } else if (sellerId) {
+      const sellerDoc = await payload
+        .findByID({ collection: 'users', id: sellerId, overrideAccess: true })
+        .catch(() => null)
+      listingSellerAccountStatus = sellerDoc?.accountStatus ?? null
+    }
+  }
+
   const allowed = authorizeFileRead(actor, fileDoc, {
     listingStatus: listingDoc?.status ?? null,
+    listingSellerAccountStatus,
     ownerAccountStatus: ownerDoc?.accountStatus ?? null,
   })
 

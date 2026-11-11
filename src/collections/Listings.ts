@@ -98,10 +98,12 @@ export const Listings: CollectionConfig = {
       type: 'textarea',
     },
     makeDecisionsField([
+      { label: 'Under Review', value: 'UNDER_REVIEW' },
       { label: 'Approved', value: 'APPROVED' },
       { label: 'Rejected', value: 'REJECTED' },
       { label: 'More Info Required', value: 'MORE_INFO_REQUIRED' },
       { label: 'Removed', value: 'REMOVED' },
+      { label: 'Restored', value: 'RESTORED' },
     ]),
     {
       name: 'approvedAt',

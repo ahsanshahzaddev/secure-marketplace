@@ -108,7 +108,19 @@ Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
    - Submission requires 1–8 `LISTING_PHOTO`s and at least 1 ownership evidence file (`OWNERSHIP_INVOICE`, `OWNERSHIP_WARRANTY`, `OWNERSHIP_PHOTO`, or `OWNERSHIP_OTHER` with >=10-char note); a serial number alone is rejected.
    - On `APPROVED` listings, `price`, `condition`, and `availability` apply immediately via `PATCH /api/listings/[id]/non-material`. Material edits (`title`, `description`, `category`, `serialNumber`, `ownershipNotes`, `photos`, `evidence`) create or update a single open `PENDING` `listing-revisions` row, leaving the live listing visible and unchanged. Newly uploaded revision files stay attached only to `revision` (`listing=null`) and private until `applyRevision()` promotes them atomically inside `withPayloadTransaction()`.
 
-## 8. Architecture Decision Records (ADRs)
+## 8. Admin Product Review, Moderation & Category Management (Phase 6)
+1. **Unified Product Review Queue (`src/server/services/admin-products.ts`, `/admin/products/review`):**
+   - Merges open `PENDING` and `UNDER_REVIEW` new listings (`NEW_LISTING`) and material revisions (`REVISION`), sorted oldest-first by default, filterable by type, status, and search query.
+   - Detail views (`/admin/products/review/listing/[id]` and `/admin/products/review/revision/[id]`) inspect photos and private ownership evidence grouped by kind (`OWNERSHIP_*`) via `/api/files/[id]`; revision reviews compare current approved data side-by-side with proposed edits and staged files.
+   - Review mutations enforce `expectedStatus` concurrency checks inside `withPayloadTransaction()`, validate seller `VERIFIED` status and active categories on approval, append `decisions[]`, and notify sellers via `emailProvider`.
+2. **Product Moderation & Dynamic Visibility (`listPublicApprovedListingDocs`, `authorizeFileRead`):**
+   - `removeListingByAdmin()` (`APPROVED -> REMOVED`) records a mandatory reason, withdraws any open revision so it leaves the review queue, and blocks public photo reads immediately (`404`).
+   - `restoreListingByAdmin()` (`REMOVED -> APPROVED`) is admin-only and blocked unless seller is `VERIFIED`, category is active, and photos/evidence/fields remain valid.
+   - Suspending a seller does not bulk-mutate listing records; instead `isListingPubliclyVisible()` (`listPublicApprovedListingDocs`, `listPublicMarketplaceCategories`, and `authorizeFileRead` for `LISTING_PHOTO`) checks BOTH `listing.status === 'APPROVED'` AND `seller.accountStatus === 'VERIFIED'`. Reactivating the seller automatically restores visibility.
+3. **Category Management (`/admin/categories`, `/api/admin/categories*`):**
+   - Create reuses Phase 5 NFKC normalization; Rename enforces normalized uniqueness while preserving `slug` stability; Activate/Deactivate hides inactive categories from seller pickers while retaining existing assignments; Delete is rejected with `409 Conflict` if any `listings` or `listing-revisions` reference the category.
+
+## 9. Architecture Decision Records (ADRs)
 - [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
 - [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
 - [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)

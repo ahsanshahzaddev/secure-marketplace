@@ -22,6 +22,14 @@ export interface AdminDashboardStatsDto {
   underReviewApplications: number
   rejectedApplications: number
   moreInfoApplications: number
+  totalListings: number
+  pendingNewListings: number
+  pendingRevisions: number
+  totalPendingApprovals: number
+  approvedListings: number
+  rejectedListings: number
+  removedListings: number
+  totalCategories: number
 }
 
 export interface AdminVerificationListItemDto {
@@ -165,6 +173,13 @@ export async function getAdminDashboardStats(actor: Actor): Promise<AdminDashboa
     underReviewApplications,
     rejectedApplications,
     moreInfoApplications,
+    totalListings,
+    pendingNewListings,
+    pendingRevisions,
+    approvedListings,
+    rejectedListings,
+    removedListings,
+    totalCategories,
   ] = await Promise.all([
     payload.count({ collection: 'users', overrideAccess: true }),
     payload.count({
@@ -192,6 +207,33 @@ export async function getAdminDashboardStats(actor: Actor): Promise<AdminDashboa
       where: { status: { equals: 'MORE_INFO_REQUIRED' } },
       overrideAccess: true,
     }),
+    payload.count({ collection: 'listings', overrideAccess: true }),
+    payload.count({
+      collection: 'listings',
+      where: { status: { in: ['PENDING', 'UNDER_REVIEW'] } },
+      overrideAccess: true,
+    }),
+    payload.count({
+      collection: 'listing-revisions',
+      where: { status: { in: ['PENDING', 'UNDER_REVIEW'] } },
+      overrideAccess: true,
+    }),
+    payload.count({
+      collection: 'listings',
+      where: { status: { equals: 'APPROVED' } },
+      overrideAccess: true,
+    }),
+    payload.count({
+      collection: 'listings',
+      where: { status: { equals: 'REJECTED' } },
+      overrideAccess: true,
+    }),
+    payload.count({
+      collection: 'listings',
+      where: { status: { equals: 'REMOVED' } },
+      overrideAccess: true,
+    }),
+    payload.count({ collection: 'categories', overrideAccess: true }),
   ])
 
   return {
@@ -201,6 +243,14 @@ export async function getAdminDashboardStats(actor: Actor): Promise<AdminDashboa
     underReviewApplications: underReviewApplications.totalDocs,
     rejectedApplications: rejectedApplications.totalDocs,
     moreInfoApplications: moreInfoApplications.totalDocs,
+    totalListings: totalListings.totalDocs,
+    pendingNewListings: pendingNewListings.totalDocs,
+    pendingRevisions: pendingRevisions.totalDocs,
+    totalPendingApprovals: pendingNewListings.totalDocs + pendingRevisions.totalDocs,
+    approvedListings: approvedListings.totalDocs,
+    rejectedListings: rejectedListings.totalDocs,
+    removedListings: removedListings.totalDocs,
+    totalCategories: totalCategories.totalDocs,
   }
 }
 

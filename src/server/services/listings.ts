@@ -8,7 +8,7 @@ import {
   type ListingCondition,
   type ListingStatus,
 } from '@/lib/validation/listings'
-import type { Category, Listing, ListingRevision, StoredFile } from '@/payload-types'
+import type { Category, Listing, ListingRevision, StoredFile, User } from '@/payload-types'
 import { defaultRateLimitStore } from '../security/rate-limit'
 import { assertAdmin, assertOwner, assertVerified, type Actor } from './actor'
 import {
@@ -30,6 +30,7 @@ export type ListingAction =
   | 'REQUEST_MORE_INFO'
   | 'EDIT_TO_DRAFT'
   | 'REMOVE'
+  | 'RESTORE'
 
 const LISTING_TRANSITIONS: Record<
   ListingStatus,
@@ -53,7 +54,9 @@ const LISTING_TRANSITIONS: Record<
   APPROVED: {
     REMOVE: { next: 'REMOVED', role: 'ADMIN' },
   },
-  REMOVED: {},
+  REMOVED: {
+    RESTORE: { next: 'APPROVED', role: 'ADMIN' },
+  },
 }
 
 export function resolveListingTransition(
@@ -747,6 +750,49 @@ export async function updateApprovedListingNonMaterial(
   })
 
   return getSellerListing(actor, listingId)
+}
+
+/**
+ * Central public-visibility predicate: a listing is publicly visible only when
+ * it is APPROVED and its seller's account is currently VERIFIED (e.g. not SUSPENDED).
+ */
+export function isListingPubliclyVisible(
+  listing: Pick<Listing, 'status'>,
+  sellerAccountStatus?: User['accountStatus'] | null,
+): boolean {
+  return listing.status === 'APPROVED' && sellerAccountStatus === 'VERIFIED'
+}
+
+/**
+ * Fetch APPROVED listings whose sellers are currently VERIFIED.
+ * Used as the single shared query helper for public visibility (categories, Phase 6 verification, Phase 7 storefront).
+ */
+export async function listPublicApprovedListingDocs(
+  options: {
+    categoryId?: number
+    availability?: ListingAvailability
+    limit?: number
+  } = {},
+): Promise<Listing[]> {
+  const payload = await getPayloadClient()
+  const approvedListings = await payload.find({
+    collection: 'listings',
+    where: {
+      and: [
+        { status: { equals: 'APPROVED' } },
+        ...(options.categoryId ? [{ category: { equals: options.categoryId } }] : []),
+        ...(options.availability ? [{ availability: { equals: options.availability } }] : []),
+      ],
+    },
+    limit: options.limit ?? 500,
+    depth: 1,
+    overrideAccess: true,
+  })
+
+  return approvedListings.docs.filter((doc) => {
+    const sellerObj = typeof doc.seller === 'object' && doc.seller !== null ? doc.seller : null
+    return isListingPubliclyVisible(doc, sellerObj?.accountStatus ?? null)
+  })
 }
 
 export { assertOwnedListingFiles, assertSelectableActiveCategory, validateEvidenceNotesRule }

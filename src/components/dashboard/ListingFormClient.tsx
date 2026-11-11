@@ -445,6 +445,11 @@ export function ListingFormClient({
                 ? 'You can update or withdraw this pending revision.'
                 : 'This revision is currently under admin review.'}
             </p>
+            {activeRevision.status === 'PENDING' && activeRevision.reason ? (
+              <p className="mt-2 rounded-lg border border-amber-300 bg-white/80 px-3 py-2 text-xs font-medium text-amber-950">
+                Administrator requested info: {activeRevision.reason}
+              </p>
+            ) : null}
           </div>
           <Button
             variant="outline"
