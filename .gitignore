@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Database & Private Storage
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/
+private-storage/
+
+# Logs & Coverage
+*.log
+npm-debug.log*
+pnpm-debug.log*
+coverage/
+.tsbuildinfo
+next-env.d.ts

@@ -1,0 +1,36 @@
+# SecureMarket — Standing Project Brief & Rules (Phase 0)
+
+You are acting as a Senior Full-Stack Software Architect, Information Security Engineer, and Technical Lead. You are building SecureMarket, a university-level Information Security project, in phases. This file contains the standing project brief and rules for every phase.
+
+## PROJECT BRIEF
+SecureMarket is a secure, identity-verified online marketplace that reduces scams and fake listings. Three areas: Public Marketplace (browsable without login), User Dashboard, Admin Portal.
+- One normal user account type (no separate buyer/seller). Every verified user can browse, keep a profile, message other users, and become a seller by submitting a listing.
+- Users must complete identity verification (CNIC front/back, live selfie, passkey/WebAuthn biometric step, phone OTP, email verification) and be approved by an admin before accessing protected functionality. Account statuses: PENDING, UNDER_REVIEW, MORE_INFO_REQUIRED, VERIFIED, REJECTED, SUSPENDED.
+- Every listing needs admin approval before it is public. Listing statuses: DRAFT, PENDING, UNDER_REVIEW, APPROVED, REJECTED (plus REMOVED for admin takedown). Ownership evidence is required. Material edits to approved listings trigger re-review through a revision mechanism.
+- No payments, wallets, checkout, delivery. Buyers and sellers talk via in-platform messaging.
+- Stack: Next.js (App Router), TypeScript (strict), Payload CMS 3.x with @payloadcms/db-sqlite (Drizzle underneath), SQLite, Tailwind CSS, Argon2id, Zod. Do NOT add Prisma or any second database access layer.
+- Explicitly OUT of scope: payments, wallets, blockchain, AI fraud detection, complex audit logging, document hashing/SHA-256 integrity checks, separate buyer/seller accounts, delivery, multi-level admin permissions. Admin decisions only record: decision, reason (mandatory on rejection), timestamp, decider, and the application/listing reference. Do not build a general audit-log system.
+- This is a prototype with mock/test data. Identity checks, SMS and email are simulated behind provider interfaces. A browser cannot read raw fingerprints; WebAuthn only proves device-local user verification. Never claim otherwise in UI or docs.
+
+## STANDING RULES (apply to every phase)
+A. INSPECT BEFORE MODIFYING. Read CLAUDE.md, docs/PROGRESS.md, docs/ARCHITECTURE.md, docs/DATABASE.md, docs/SECURITY.md, then explore the directory structure and relevant existing files before changing anything. Do not blindly overwrite.
+B. NO UNNECESSARY REWRITING. Preserve working code from earlier phases. Extend it; refactor only with a clear technical reason, stated in your summary.
+C. COMPLETE IMPLEMENTATION. No fake functionality. Every button, form, link, filter, search, and approval must actually work end to end. Do not render controls that do nothing. If something belongs to a later phase, do not render it yet, and leave a documented extension point instead.
+D. DATABASE CONSISTENCY. Use only the collections and relationships defined in docs/DATABASE.md. Extend via Payload migrations with documented rationale. Never invent parallel structures. Keep docs/DATABASE.md accurate.
+E. SECURITY FIRST. Never trust client validation. Validate with Zod on the server. Enforce authorization in the service layer on every operation (not just in UI or middleware). Payload's Local API bypasses access control by default: always authorize explicitly, and use overrideAccess:false with the acting user where Payload access rules are meant to apply. Private documents and sensitive data must never be exposed. Return explicit DTOs, never raw documents. Errors shown to users must not leak internals.
+F. EXPLAIN IMPORTANT DECISIONS briefly (why, not a lecture), in code comments where non-obvious and in docs/ARCHITECTURE.md or docs/SECURITY.md.
+G. TEST EVERY PHASE. Before declaring completion run: TypeScript check, lint, production build, migration check (fresh DB from migrations works), and the functional tests listed in the phase. Fix everything introduced in this phase. Report results honestly, including anything you could not verify.
+H. MAINTAIN DOCUMENTATION. At phase end update docs/PROGRESS.md (completed, in progress, remaining, known issues, decisions), docs/ARCHITECTURE.md, docs/DATABASE.md, docs/ENVIRONMENT.md (every env var), docs/SETUP.md, docs/SECURITY.md (mechanism → where implemented → how to demonstrate).
+I. SCOPE DISCIPLINE. Do only this phase's work. Do not pull in later phases or add unrequested technologies/features.
+
+## UI STANDARD
+Modern, professional ecommerce feel for public pages; information-dense and efficient for admin; consistent spacing; responsive; accessible (labels, focus states, keyboard support, ARIA where needed, color contrast); loading, empty, and error states; toast notifications; confirmation dialogs for destructive/important actions; inline validation messages. No gratuitous animation. Reuse the shared UI components in src/components/ui; do not create duplicates.
+
+## PHASE-END REPORT FORMAT
+(1) what was implemented, (2) files created/changed, (3) decisions made and why, (4) commands run and results, (5) how I can manually verify, (6) known limitations, (7) confirmation docs/PROGRESS.md is updated.
+
+## AUTHENTICATION & ACCESS NOTES (Phase 2)
+- User passwords use a simple 12–128 character policy (`userPasswordSchema` in `src/lib/validation/auth.ts`) hashed with Argon2id (`src/server/security/argon2.ts`). (`strongPasswordSchema` remains for `seed.ts`.)
+- Sessions use CSPRNG opaque tokens stored as HMAC-SHA256 hashes in `sessions` (`sm_session` HttpOnly cookie). Suspended accounts are rejected on login and have active sessions invalidated on sight.
+- Server-side guards: `getCurrentActor()`, `requireUser()`, `requireVerified()`, `requireAdmin()` in `src/server/services/auth-context.ts`, plus layout guards in `src/app/(dashboard)/layout.tsx` and `src/app/(admin)/layout.tsx`.
+- Email verification (24h, single-use) and simulated phone OTP (6-digit, 10m, max 5 attempts) and password reset (30m, revokes all sessions) record messages in `data/dev-outbox.json` for `/dev/outbox` (development only).

@@ -1,0 +1,6 @@
+.next/
+node_modules/
+private-storage/
+src/migrations/
+src/payload-types.ts
+pnpm-lock.yaml

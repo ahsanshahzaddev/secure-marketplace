@@ -1,0 +1,74 @@
+# SecureMarket Architecture
+
+## 1. Verified Compatibility Matrix
+Verified against the npm registry (`pnpm view`) and Payload CMS peerDependency declarations on **2026-11-12**:
+
+| Package | Pinned Version | Peer / Compatibility Source |
+|---|---|---|
+| `payload` | `3.93.0` | npm `payload@3.93.0`; `engines.node`: `^22.23.4 \|\| >=24.22.1` |
+| `@payloadcms/next` | `3.93.0` | npm `@payloadcms/next@3.93.0`; requires `payload@3.93.0`, `next: >=15.2.9 <15.3.0 \|\| >=15.3.9 <15.4.0 \|\| >=15.4.11 <15.5.0 \|\| >=16.3.3 <17.0.0`, `graphql: ^16.8.1` |
+| `@payloadcms/db-sqlite` | `3.93.0` | npm `@payloadcms/db-sqlite@3.93.0`; requires `payload@3.93.0` (Drizzle `0.45.2` + `@libsql/client@0.14.0`) |
+| `next` | `16.4.6` | npm `next@16.4.6`; satisfies `@payloadcms/next` `>=16.3.3 <17.0.0` |
+| `react` / `react-dom` | `19.3.1` | npm `react@19.3.1`; satisfies `next@16.4.6` (`^19.0.0`) |
+| `graphql` | `16.15.0` | npm `graphql@^16.8.1`; required peer of `payload` and `@payloadcms/next` (v17 excluded) |
+| `@node-rs/argon2` | `2.2.2` | npm `@node-rs/argon2@2.2.2`; prebuilt N-API binary verified on Node `v26.13.0` |
+| `zod` | `4.6.7` | npm `zod@4.6.7` |
+| `typescript` | `5.9.3` | Satisfies `@typescript-eslint/parser` (`<6.1.0`) |
+| `eslint` / `eslint-config-next` | `9.39.5` / `16.4.6` | Satisfies `eslint-plugin-react` / `jsx-a11y` / `import` (`^9`) |
+| `tailwindcss` / `@tailwindcss/postcss` | `4.3.5` | Tailwind v4 PostCSS integration |
+
+*Notes:* All `@payloadcms/*` packages and `payload` are pinned to exact version `3.93.0` (no `^`). Native/DB packages (`@node-rs/argon2`, `@libsql/client`, `sharp`) are listed in `serverExternalPackages` in `next.config.ts`.
+
+## 2. Layering & Security Boundaries
+```text
+Next.js Pages / Route Handlers / Server Actions
+        │   (validates input with Zod, extracts Actor from session cookie)
+        ▼
+src/server/services/*   ◄── ONLY code allowed to import Payload (via payload-client.ts)
+        │   (enforces explicit authorization via Actor helpers, maps to explicit DTOs)
+        ▼
+Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
+```
+
+### Key Architectural Rules
+1. **Single Database Layer:** All schema definitions live in `src/collections/*.ts` and execute through `@payloadcms/db-sqlite` (Drizzle underneath). Schema changes happen exclusively via Payload migrations (`push: false`).
+2. **Default-Deny Payload Surface:** GraphQL is disabled (`graphQL.disable: true`), Payload's REST catch-all (`src/app/api/[...slug]/route.ts`) is active and returns `403` across all collections (`defaultDenyCollectionAccess`), and Payload's built-in `/admin` UI is omitted (see [ADR 001](./decisions/001-argon2id-auth-and-payload-admin.md)).
+3. **Service-Layer Convention (for Phases 2–9):**
+   - Every service function accepts `actor: Actor` as its first parameter (`anonymous | user | admin`).
+   - Services validate untrusted input with Zod (`src/lib/validation/*`).
+   - Services enforce authorization explicitly (`assertAuthenticated`, `assertVerified`, `assertAdmin`, `assertOwner`) before running queries/mutations via `getPayloadClient()`.
+   - Services map every Payload document to an explicit allow-listed DTO (`src/server/services/dto.ts`); raw Payload documents, `passwordHash`, and `tokenHash` never cross the service boundary.
+   - Route handlers wrap execution in `try/catch` and return `errorJsonResponse(err)` from `src/server/services/errors.ts` so internal errors never leak.
+
+## 3. Directory Structure
+- `src/app/(public)/`: Public storefront routes (`/`).
+- `src/app/(dashboard)/dashboard/`: Verified-user dashboard routes.
+- `src/app/(admin)/admin/`: Custom admin moderation portal routes.
+- `src/app/auth/`: Sign-in, registration, email/phone verification, password reset, and account status routes (`/auth/login`, `/auth/register`, `/auth/verify-email`, `/auth/verify-phone`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/status`).
+- `src/app/api/`: Route handlers (`/api/health`, `/api/auth/*`, Payload default-deny catch-all `/api/[...slug]`, and dev-only `/api/dev/outbox/clear`).
+- `src/app/dev/ui/` and `src/app/dev/outbox/`: Development-only UI showcase and simulated Email/SMS outbox (`notFound()` outside `NODE_ENV=development`).
+- `src/collections/`: Payload collection schemas and `access.ts`.
+- `src/migrations/`: Drizzle/Payload SQLite migrations.
+- `src/server/services/`: Service layer (`auth.ts`, `auth-context.ts`, `session.ts`, `categories.ts`), `Actor` authorization, typed errors, DTOs, `payload-client.ts`.
+- `src/server/security/`: Argon2id password hashing, CSPRNG/HMAC token utilities, session cookies, CSRF origin verification, session lookup, and rate-limit store interface.
+- `src/server/storage/`: Private storage path resolution (`private-storage/` outside `public/`).
+- `src/server/providers/`: Interfaces and dev/simulated implementations for email, SMS (`data/dev-outbox.json` in non-production), and identity pre-checks.
+- `src/lib/validation/`: Shared Zod schemas used on both server and client.
+- `src/components/ui/`: Shared accessible UI primitives (native HTML controls + custom accessible `Dialog`, `Tabs`, `Toast` without duplicate third-party widget libraries).
+- `src/components/layout/`: `SiteHeader`, `AccountMenu`, and `SiteFooter`.
+
+## 4. Authentication & Access Control Flow (Phase 2)
+1. **Registration & Login:** `/api/auth/register` and `/api/auth/login` validate inputs with Zod (`src/lib/validation/auth.ts`), enforce same-origin CSRF checks (`assertSameOrigin`) and in-memory rate limits, hash/verify passwords via Argon2id, and issue an `HttpOnly; SameSite=Lax` `sm_session` cookie containing a 32-byte opaque token whose HMAC-SHA256 digest is stored in `sessions`.
+2. **Session Resolution & Guards:** `getCurrentActor()`, `requireUser()`, `requireVerified()`, and `requireAdmin()` in `src/server/services/auth-context.ts` resolve the cookie against `sessions`. Suspended accounts are rejected on login and have existing sessions revoked immediately upon resolution. Server layouts in `src/app/(dashboard)/layout.tsx` and `src/app/(admin)/layout.tsx` enforce page-level redirects alongside service-layer assertions.
+3. **Verification & Password Reset (Local Testing):**
+   - Email verification tokens (`EMAIL_VERIFY`, 24h TTL, single-use) and password reset tokens (`PASSWORD_RESET`, 30m TTL, single-use, revokes all user sessions) are written to the development outbox (`data/dev-outbox.json`) and viewable at `/dev/outbox`.
+   - Phone verification (`PHONE_OTP`, 6-digit code, 10m TTL, max 5 attempts) is explicitly simulated via `DevOutboxSmsProvider` and displayed at `/dev/outbox`.
+4. **Security Headers:** Configured in `next.config.ts` (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` allowing `camera=(self)` for Phase 3 selfie capture, `Content-Security-Policy`, and production `Strict-Transport-Security`).
+
+## 5. Architecture Decision Records (ADRs)
+- [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
+- [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
+- [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)
+- [ADR 004: Private File Storage and Authorized Streaming](./decisions/004-private-file-storage.md)
+- [ADR 005: Listing Revisions for Post-Approval Material Edits](./decisions/005-listing-revisions.md)
+- [ADR 006: Rate Limiting Store Interface](./decisions/006-rate-limiting-store.md)

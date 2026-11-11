@@ -1,0 +1,77 @@
+# SecureMarket Database Schema (`docs/DATABASE.md`)
+
+All tables are managed by Payload CMS 3.x with `@payloadcms/db-sqlite` (Drizzle ORM underneath) using explicit migrations in `src/migrations/` (`push: false`). All collections include Payload's `createdAt` and `updatedAt` timestamps and default-deny REST/GraphQL access rules. Phase 2 required no schema changes to `users`, `sessions`, or `one-time-tokens`.
+
+## Entity-Relationship Overview
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "has"
+    users ||--o{ one_time_tokens : "has"
+    users ||--o{ webauthn_credentials : "registers"
+    users ||--o{ stored_files : "owns"
+    users ||--o{ verification_applications : "submits"
+    users ||--o{ listings : "sells"
+    users ||--o{ categories : "creates"
+    users ||--o{ conversations : "participates"
+    users ||--o{ messages : "sends"
+    users ||--o{ reports : "files"
+    verification_applications ||--o{ stored_files : "attaches"
+    categories ||--o{ listings : "categorizes"
+    categories ||--o{ listing_revisions : "categorizes"
+    listings ||--o{ listing_revisions : "revises"
+    listings ||--o{ stored_files : "attaches"
+    listing_revisions ||--o{ stored_files : "stages"
+    listings ||--o{ conversations : "discusses"
+    conversations ||--o{ messages : "contains"
+```
+
+## Collections Reference
+
+### 1. `users`
+- **Auth:** `disableLocalStrategy: true`, custom `opaque-session` strategy.
+- **Fields:** `id` (PK), `fullName` (text, req), `displayName` (text, req), `email` (email, req, unique, indexed, lowercased), `phone` (text, req, unique, indexed, E.164), `passwordHash` (text, req, `hidden: true`, `read: false`), `role` (`USER | ADMIN`, default `USER`, indexed), `accountStatus` (`PENDING | UNDER_REVIEW | MORE_INFO_REQUIRED | VERIFIED | REJECTED | SUSPENDED`, default `PENDING`, indexed), `emailVerifiedAt` (date), `phoneVerifiedAt` (date), `verifiedAt` (date), `suspensionReason` (textarea), `avatar` (rel -> `stored-files`), `bio` (textarea), `city` (text, indexed), `failedLoginCount` (number, default `0`), `lockedUntil` (date).
+- **Compound Indexes:** `(role, accountStatus)`, `(accountStatus, createdAt)`.
+
+### 2. `sessions`
+- **Fields:** `user` (rel -> `users`, req, indexed), `tokenHash` (text, req, unique, indexed, `hidden: true`), `expiresAt` (date, req, indexed), `revokedAt` (date, indexed), `ip` (text), `userAgent` (text).
+- **Compound Indexes:** `(user, revokedAt)`, `(expiresAt, revokedAt)`.
+
+### 3. `one-time-tokens`
+- **Fields:** `user` (rel -> `users`, req, indexed), `type` (`EMAIL_VERIFY | PASSWORD_RESET | PHONE_OTP | WEBAUTHN_CHALLENGE`, req, indexed), `tokenHash` (text, req, indexed, `hidden: true`), `expiresAt` (date, req, indexed), `attempts` (number, default `0`), `usedAt` (date), `metadata` (json).
+- **Compound Indexes:** `(user, type)`, `(expiresAt, usedAt)`.
+
+### 4. `webauthn-credentials`
+- **Fields:** `user` (rel -> `users`, req, indexed), `credentialId` (text, req, unique, indexed), `publicKey` (text, req), `counter` (number, default `0`), `transports` (json), `deviceLabel` (text).
+
+### 5. `stored-files`
+- **Fields:** `owner` (rel -> `users`, req, indexed), `kind` (`CNIC_FRONT | CNIC_BACK | SELFIE | AVATAR | LISTING_PHOTO | OWNERSHIP_INVOICE | OWNERSHIP_WARRANTY | OWNERSHIP_PHOTO | OWNERSHIP_OTHER`, req, indexed), `storageKey` (text, req, unique, indexed), `originalNameSanitized` (text, req), `mimeType` (text, req), `sizeBytes` (number, req, min `1`), `application` (rel -> `verification-applications`, indexed), `listing` (rel -> `listings`, indexed), `revision` (rel -> `listing-revisions`, indexed), `sortOrder` (number, default `0`), `supersededAt` (date, indexed).
+- **Compound Indexes:** `(owner, kind)`, `(application, kind)`, `(listing, kind)`, `(revision, kind)`.
+
+### 6. `verification-applications`
+- **Fields:** `user` (rel -> `users`, req, indexed), `status` (`SUBMITTED | UNDER_REVIEW | MORE_INFO_REQUIRED | APPROVED | REJECTED`, default `SUBMITTED`, indexed), `cnicNumber` (text, req, indexed), `dateOfBirth` (date, req), `address` (textarea, req), `preCheckResult` (json), `infoRequestMessage` (textarea), `submittedAt` (date, req, indexed), `attemptNumber` (number, default `1`, min `1`), `decisions[]` (`decision` in `APPROVED | REJECTED | MORE_INFO_REQUIRED`, `reason`, `decidedBy` -> `users`, `decidedAt`).
+- **Compound Indexes:** `(status, submittedAt)`, `(user, attemptNumber)`.
+
+### 7. `categories`
+- **Fields:** `name` (text, req), `normalizedName` (text, req, unique, indexed), `slug` (text, req, unique, indexed), `isActive` (checkbox, default `true`, indexed), `createdBy` (rel -> `users`).
+- **Compound Indexes:** `(isActive, name)`.
+
+### 8. `listings`
+- **Fields:** `seller` (rel -> `users`, req, indexed), `title` (text, req, indexed), `description` (textarea, req), `price` (number, req, min `1`, indexed), `condition` (`NEW | LIKE_NEW | GOOD | FAIR | FOR_PARTS`, req, indexed), `category` (rel -> `categories`, req, indexed), `serialNumber` (text), `ownershipNotes` (textarea), `status` (`DRAFT | PENDING | UNDER_REVIEW | APPROVED | REJECTED | REMOVED`, default `DRAFT`, indexed), `availability` (`ACTIVE | SOLD`, default `ACTIVE`, indexed), `rejectionReason` (textarea), `infoRequestMessage` (textarea), `decisions[]` (`decision` in `APPROVED | REJECTED | MORE_INFO_REQUIRED | REMOVED`, `reason`, `decidedBy` -> `users`, `decidedAt`), `approvedAt` (date, indexed), `submittedAt` (date, indexed).
+- **Compound Indexes:** `(status, availability, createdAt)`, `(category, status)`, `(seller, status)`.
+
+### 9. `listing-revisions`
+- **Fields:** `listing` (rel -> `listings`, req, indexed), `title` (text, req), `description` (textarea, req), `category` (rel -> `categories`, req), `serialNumber` (text), `ownershipNotes` (textarea), `status` (`PENDING | UNDER_REVIEW | APPROVED | REJECTED | WITHDRAWN`, default `PENDING`, indexed), `reason` (textarea), `decisions[]` (`decision` in `APPROVED | REJECTED`, `reason`, `decidedBy` -> `users`, `decidedAt`).
+- **Compound Indexes:** `(listing, status)`.
+
+### 10. `conversations`
+- **Fields:** `listing` (rel -> `listings`, req, indexed), `buyer` (rel -> `users`, req, indexed), `seller` (rel -> `users`, req, indexed), `lastMessageAt` (date, indexed).
+- **Compound Indexes:** `UNIQUE(listing, buyer)`, `(buyer, lastMessageAt)`, `(seller, lastMessageAt)`.
+
+### 11. `messages`
+- **Fields:** `conversation` (rel -> `conversations`, req, indexed), `sender` (rel -> `users`, req, indexed), `body` (textarea, req), `readAt` (date, indexed).
+- **Compound Indexes:** `(conversation, createdAt)`.
+
+### 12. `reports`
+- **Fields:** `reporter` (rel -> `users`, req, indexed), `targetType` (`LISTING | USER | CONVERSATION`, req, indexed), `targetListing` (rel -> `listings`, indexed), `targetUser` (rel -> `users`, indexed), `targetConversation` (rel -> `conversations`, indexed), `reason` (`SCAM_OR_FRAUD | COUNTERFEIT_OR_STOLEN | PROHIBITED_ITEM | HARASSMENT_OR_ABUSE | MISLEADING_INFO | OTHER`, req), `details` (textarea, req), `status` (`OPEN | REVIEWING | RESOLVED | DISMISSED`, default `OPEN`, indexed), `resolutionNote` (textarea), `resolvedBy` (rel -> `users`), `resolvedAt` (date).
+- **Compound Indexes:** `(status, createdAt)`, `(targetType, status)`.
