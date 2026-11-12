@@ -137,6 +137,11 @@ export const Users: CollectionConfig = {
       index: true,
     },
     {
+      name: 'showCity',
+      type: 'checkbox',
+      defaultValue: false,
+    },
+    {
       name: 'failedLoginCount',
       type: 'number',
       required: true,

@@ -15,6 +15,9 @@ export function SiteFooter() {
           <Link href="/" className="hover:text-slate-900">
             Marketplace
           </Link>
+          <Link href="/browse" className="hover:text-slate-900">
+            Browse Listings
+          </Link>
           <Link href="/auth" className="hover:text-slate-900">
             Account Access
           </Link>

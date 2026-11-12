@@ -1,6 +1,6 @@
 # SecureMarket Database Schema (`docs/DATABASE.md`)
 
-All tables are managed by Payload CMS 3.x with `@payloadcms/db-sqlite` (Drizzle ORM underneath) using explicit migrations in `src/migrations/` (`push: false`). All collections include Payload's `createdAt` and `updatedAt` timestamps and default-deny REST/GraphQL access rules. Phase 2 required no schema changes to `users`, `sessions`, or `one-time-tokens`.
+All tables are managed by Payload CMS 3.x with `@payloadcms/db-sqlite` (Drizzle ORM underneath) using explicit migrations in `src/migrations/` (`push: false`). All collections include Payload's `createdAt` and `updatedAt` timestamps and default-deny REST/GraphQL access rules. Phase 7 added `showCity` (`checkbox`, default `false`) on `users` via migration `20261111_234751_add_user_show_city` so public profile city display is strictly opt-in.
 
 ## Entity-Relationship Overview
 
@@ -30,7 +30,7 @@ erDiagram
 
 ### 1. `users`
 - **Auth:** `disableLocalStrategy: true`, custom `opaque-session` strategy.
-- **Fields:** `id` (PK), `fullName` (text, req), `displayName` (text, req), `email` (email, req, unique, indexed, lowercased), `phone` (text, req, unique, indexed, E.164), `passwordHash` (text, req, `hidden: true`, `read: false`), `role` (`USER | ADMIN`, default `USER`, indexed), `accountStatus` (`PENDING | UNDER_REVIEW | MORE_INFO_REQUIRED | VERIFIED | REJECTED | SUSPENDED`, default `PENDING`, indexed), `emailVerifiedAt` (date), `phoneVerifiedAt` (date), `verifiedAt` (date), `suspensionReason` (textarea), `avatar` (rel -> `stored-files`), `bio` (textarea), `city` (text, indexed), `failedLoginCount` (number, default `0`), `lockedUntil` (date).
+- **Fields:** `id` (PK), `fullName` (text, req), `displayName` (text, req), `email` (email, req, unique, indexed, lowercased), `phone` (text, req, unique, indexed, E.164), `passwordHash` (text, req, `hidden: true`, `read: false`), `role` (`USER | ADMIN`, default `USER`, indexed), `accountStatus` (`PENDING | UNDER_REVIEW | MORE_INFO_REQUIRED | VERIFIED | REJECTED | SUSPENDED`, default `PENDING`, indexed), `emailVerifiedAt` (date), `phoneVerifiedAt` (date), `verifiedAt` (date), `suspensionReason` (textarea), `avatar` (rel -> `stored-files`), `bio` (textarea), `city` (text, indexed), `showCity` (checkbox, default `false`), `failedLoginCount` (number, default `0`), `lockedUntil` (date).
 - **Compound Indexes:** `(role, accountStatus)`, `(accountStatus, createdAt)`.
 
 ### 2. `sessions`

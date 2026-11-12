@@ -94,6 +94,69 @@ export async function revokeSessionByToken(rawToken: string | null | undefined):
   })
 }
 
+export async function findSessionIdByRawToken(rawToken?: string | null): Promise<number | null> {
+  if (!rawToken) return null
+  const payload = await getPayloadClient()
+  const tokenHash = hashSecretToken(rawToken, 'session')
+  const nowIso = new Date().toISOString()
+  const found = await payload.find({
+    collection: 'sessions',
+    where: {
+      and: [
+        { tokenHash: { equals: tokenHash } },
+        { revokedAt: { exists: false } },
+        { expiresAt: { greater_than: nowIso } },
+      ],
+    },
+    limit: 1,
+    overrideAccess: true,
+  })
+  return found.docs[0]?.id ?? null
+}
+
+export async function revokeOtherUserSessions(
+  userId: number,
+  excludeSessionId?: number | null,
+  req?: PayloadRequest,
+): Promise<number> {
+  const payload = await getPayloadClient()
+  const nowIso = new Date().toISOString()
+  let revokedCount = 0
+
+  while (true) {
+    const active = await payload.find({
+      collection: 'sessions',
+      where: {
+        and: [
+          { user: { equals: userId } },
+          { revokedAt: { exists: false } },
+          ...(excludeSessionId ? [{ id: { not_equals: excludeSessionId } }] : []),
+        ],
+      },
+      limit: 50,
+      overrideAccess: true,
+      req,
+    })
+
+    if (active.docs.length === 0) break
+
+    for (const session of active.docs) {
+      await payload.update({
+        collection: 'sessions',
+        id: session.id,
+        overrideAccess: true,
+        req,
+        data: { revokedAt: nowIso },
+      })
+      revokedCount += 1
+    }
+
+    if (!active.hasNextPage) break
+  }
+
+  return revokedCount
+}
+
 export async function revokeAllUserSessions(
   userId: number,
   req?: PayloadRequest,

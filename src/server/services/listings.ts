@@ -754,17 +754,21 @@ export async function updateApprovedListingNonMaterial(
 
 /**
  * Central public-visibility predicate: a listing is publicly visible only when
- * it is APPROVED and its seller's account is currently VERIFIED (e.g. not SUSPENDED).
+ * it is APPROVED, ACTIVE (not SOLD or REMOVED), and its seller's account is currently VERIFIED.
  */
 export function isListingPubliclyVisible(
-  listing: Pick<Listing, 'status'>,
+  listing: Pick<Listing, 'status' | 'availability'>,
   sellerAccountStatus?: User['accountStatus'] | null,
 ): boolean {
-  return listing.status === 'APPROVED' && sellerAccountStatus === 'VERIFIED'
+  return (
+    listing.status === 'APPROVED' &&
+    listing.availability === 'ACTIVE' &&
+    sellerAccountStatus === 'VERIFIED'
+  )
 }
 
 /**
- * Fetch APPROVED listings whose sellers are currently VERIFIED.
+ * Fetch APPROVED + ACTIVE listings whose sellers are currently VERIFIED.
  * Used as the single shared query helper for public visibility (categories, Phase 6 verification, Phase 7 storefront).
  */
 export async function listPublicApprovedListingDocs(
@@ -775,13 +779,14 @@ export async function listPublicApprovedListingDocs(
   } = {},
 ): Promise<Listing[]> {
   const payload = await getPayloadClient()
+  const targetAvailability = options.availability ?? 'ACTIVE'
   const approvedListings = await payload.find({
     collection: 'listings',
     where: {
       and: [
         { status: { equals: 'APPROVED' } },
+        { availability: { equals: targetAvailability } },
         ...(options.categoryId ? [{ category: { equals: options.categoryId } }] : []),
-        ...(options.availability ? [{ availability: { equals: options.availability } }] : []),
       ],
     },
     limit: options.limit ?? 500,

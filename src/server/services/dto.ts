@@ -1,6 +1,11 @@
 import type { Category, User } from '@/payload-types'
 import type { AccountStatus, UserRole } from './actor'
 
+function getRelId(rel: number | { id: number } | null | undefined): number | null {
+  if (!rel) return null
+  return typeof rel === 'object' ? rel.id : rel
+}
+
 /**
  * Explicit DTO convention: services always map raw Payload documents into
  * explicit, allow-listed DTOs so sensitive fields (e.g., passwordHash, tokenHash)
@@ -17,7 +22,9 @@ export interface UserSelfDto {
   emailVerified: boolean
   phoneVerified: boolean
   verifiedAt: string | null
+  avatarFileId: number | null
   city: string | null
+  showCity: boolean
   bio: string | null
   createdAt: string
 }
@@ -26,6 +33,7 @@ export interface PublicProfileDto {
   id: number
   displayName: string
   isVerified: boolean
+  avatarFileId: number | null
   city: string | null
   bio: string | null
   memberSince: string
@@ -50,7 +58,9 @@ export function toUserSelfDto(doc: User): UserSelfDto {
     emailVerified: Boolean(doc.emailVerifiedAt),
     phoneVerified: Boolean(doc.phoneVerifiedAt),
     verifiedAt: doc.verifiedAt ?? null,
+    avatarFileId: getRelId(doc.avatar),
     city: doc.city ?? null,
+    showCity: Boolean(doc.showCity),
     bio: doc.bio ?? null,
     createdAt: doc.createdAt,
   }
@@ -61,7 +71,8 @@ export function toPublicProfileDto(doc: User): PublicProfileDto {
     id: doc.id,
     displayName: doc.displayName,
     isVerified: doc.accountStatus === 'VERIFIED',
-    city: doc.city ?? null,
+    avatarFileId: getRelId(doc.avatar),
+    city: doc.showCity ? (doc.city ?? null) : null,
     bio: doc.bio ?? null,
     memberSince: doc.createdAt,
   }

@@ -4,10 +4,14 @@ import {
   getAuthorizedFileStreamPayload,
   getCurrentActor,
   NotFoundError,
+  ValidationError,
 } from '@/server/services'
+import type { ImageVariant } from '@/server/storage/files'
+
+const VALID_VARIANTS = new Set<ImageVariant>(['thumb', 'medium', 'large'])
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -17,8 +21,17 @@ export async function GET(
       throw new NotFoundError('File not found.')
     }
 
+    const rawVariant = new URL(request.url).searchParams.get('variant')
+    let variant: ImageVariant | null = null
+    if (rawVariant !== null && rawVariant !== '') {
+      if (!VALID_VARIANTS.has(rawVariant as ImageVariant)) {
+        throw new ValidationError('Invalid image variant.')
+      }
+      variant = rawVariant as ImageVariant
+    }
+
     const actor = await getCurrentActor()
-    const file = await getAuthorizedFileStreamPayload(actor, numericId)
+    const file = await getAuthorizedFileStreamPayload(actor, numericId, variant)
 
     const safeDisposition = file.isInline ? 'inline' : 'attachment'
     const safeFilename = file.filename.replace(/"/g, '')
@@ -30,7 +43,9 @@ export async function GET(
         'Content-Length': String(file.buffer.length),
         'Content-Disposition': `${safeDisposition}; filename="${safeFilename}"`,
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'private, no-store',
+        'Cache-Control': file.isPublicCacheable
+          ? 'public, max-age=60, must-revalidate'
+          : 'private, no-store',
       },
     })
   } catch (error) {

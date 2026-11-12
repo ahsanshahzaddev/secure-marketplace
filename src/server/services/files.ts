@@ -6,6 +6,8 @@ import {
   deletePrivateFileBytes,
   processAndStorePrivateFile,
   readPrivateFileBytes,
+  resizeImageVariant,
+  type ImageVariant,
 } from '../storage/files'
 import { assertAuthenticated, type Actor } from './actor'
 import { NotFoundError, RateLimitError, ValidationError } from './errors'
@@ -36,21 +38,48 @@ function getRelId(rel: number | { id: number } | null | undefined): number | nul
   return typeof rel === 'object' ? rel.id : rel
 }
 
+export interface FileReadContext {
+  listingStatus?: Listing['status'] | null
+  listingAvailability?: Listing['availability'] | null
+  listingSellerAccountStatus?: User['accountStatus'] | null
+  ownerAccountStatus?: User['accountStatus'] | null
+}
+
+/**
+ * Returns true strictly when a file is eligible for unauthenticated public delivery
+ * (approved + active listing photo for a verified seller, or non-superseded avatar of a verified user).
+ */
+export function isPubliclyReadableFile(fileDoc: StoredFile, context: FileReadContext = {}): boolean {
+  if (fileDoc.supersededAt) return false
+  if (getRelId(fileDoc.revision) && !getRelId(fileDoc.listing)) return false
+
+  if (fileDoc.kind === 'LISTING_PHOTO') {
+    const sellerStatus = context.listingSellerAccountStatus ?? context.ownerAccountStatus ?? null
+    return (
+      context.listingStatus === 'APPROVED' &&
+      context.listingAvailability === 'ACTIVE' &&
+      sellerStatus === 'VERIFIED'
+    )
+  }
+
+  if (fileDoc.kind === 'AVATAR') {
+    return context.ownerAccountStatus === 'VERIFIED'
+  }
+
+  return false
+}
+
 /**
  * Single central file authorization function.
  * - Superseded files are strictly ADMIN-only (users cannot access old replaced files).
  * - CNIC, selfie, and ownership proofs are owner or ADMIN only.
- * - Listing photos are public when listing is APPROVED; otherwise owner or ADMIN.
+ * - Listing photos are public only when listing is APPROVED + ACTIVE and seller is VERIFIED; otherwise owner or ADMIN.
  * - Avatars are public when owner is VERIFIED; otherwise owner or ADMIN.
  */
 export function authorizeFileRead(
   actor: Actor,
   fileDoc: StoredFile,
-  context: {
-    listingStatus?: Listing['status'] | null
-    listingSellerAccountStatus?: User['accountStatus'] | null
-    ownerAccountStatus?: User['accountStatus'] | null
-  } = {},
+  context: FileReadContext = {},
 ): boolean {
   const isAdmin = actor.kind === 'admin' && actor.accountStatus !== 'SUSPENDED'
   const ownerId = getRelId(fileDoc.owner)
@@ -76,14 +105,9 @@ export function authorizeFileRead(
     case 'OWNERSHIP_OTHER':
       return isOwner || isAdmin
 
-    case 'LISTING_PHOTO': {
-      const sellerStatus = context.listingSellerAccountStatus ?? context.ownerAccountStatus ?? null
-      if (context.listingStatus === 'APPROVED' && sellerStatus === 'VERIFIED') return true
-      return isOwner || isAdmin
-    }
-
+    case 'LISTING_PHOTO':
     case 'AVATAR':
-      if (context.ownerAccountStatus === 'VERIFIED') return true
+      if (isPubliclyReadableFile(fileDoc, context)) return true
       return isOwner || isAdmin
 
     default:
@@ -140,11 +164,13 @@ export async function uploadPrivateFile(
 export async function getAuthorizedFileStreamPayload(
   actor: Actor,
   fileId: number,
+  variant?: ImageVariant | null,
 ): Promise<{
   buffer: Buffer
   mimeType: string
   filename: string
   isInline: boolean
+  isPublicCacheable: boolean
 }> {
   if (!Number.isInteger(fileId) || fileId <= 0) {
     throw new NotFoundError('File not found.')
@@ -180,27 +206,33 @@ export async function getAuthorizedFileStreamPayload(
     }
   }
 
-  const allowed = authorizeFileRead(actor, fileDoc, {
+  const readContext: FileReadContext = {
     listingStatus: listingDoc?.status ?? null,
+    listingAvailability: listingDoc?.availability ?? null,
     listingSellerAccountStatus,
     ownerAccountStatus: ownerDoc?.accountStatus ?? null,
-  })
+  }
+
+  const allowed = authorizeFileRead(actor, fileDoc, readContext)
 
   // Return 404 rather than 403 so private file existence is never disclosed.
   if (!allowed) {
     throw new NotFoundError('File not found.')
   }
 
-  const buffer = await readPrivateFileBytes(fileDoc.storageKey).catch(() => null)
-  if (!buffer) {
+  const rawBuffer = await readPrivateFileBytes(fileDoc.storageKey).catch(() => null)
+  if (!rawBuffer) {
     throw new NotFoundError('File not found.')
   }
+
+  const buffer = await resizeImageVariant(rawBuffer, fileDoc.mimeType, variant)
 
   return {
     buffer,
     mimeType: fileDoc.mimeType,
     filename: fileDoc.originalNameSanitized,
     isInline: fileDoc.mimeType !== 'application/pdf',
+    isPublicCacheable: isPubliclyReadableFile(fileDoc, readContext),
   }
 }
 

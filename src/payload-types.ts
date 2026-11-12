@@ -157,6 +157,7 @@ export interface User {
   avatar?: (number | null) | StoredFile;
   bio?: string | null;
   city?: string | null;
+  showCity?: boolean | null;
   failedLoginCount: number;
   lockedUntil?: string | null;
   updatedAt: string;
@@ -560,6 +561,7 @@ export interface UsersSelect<T extends boolean = true> {
   avatar?: T;
   bio?: T;
   city?: T;
+  showCity?: T;
   failedLoginCount?: T;
   lockedUntil?: T;
   updatedAt?: T;

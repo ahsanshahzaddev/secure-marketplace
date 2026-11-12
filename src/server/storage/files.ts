@@ -187,6 +187,47 @@ export async function deletePrivateFileBytes(storageKey: string): Promise<void> 
   await fs.unlink(fullPath).catch(() => undefined)
 }
 
+export type ImageVariant = 'thumb' | 'medium' | 'large'
+
+const VARIANT_MAX_WIDTH: Record<ImageVariant, number> = {
+  thumb: 420,
+  medium: 960,
+  large: 1600,
+}
+
+/**
+ * Resize an authorized image buffer on demand into thumb/medium/large variants.
+ * Returns original bytes untouched for non-image MIME types (e.g. PDF).
+ */
+export async function resizeImageVariant(
+  buffer: Buffer,
+  mimeType: string,
+  variant?: ImageVariant | null,
+): Promise<Buffer> {
+  if (!variant || !(variant in VARIANT_MAX_WIDTH)) {
+    return buffer
+  }
+  if (!mimeType.startsWith('image/')) {
+    return buffer
+  }
+
+  const pipeline = sharp(buffer, { limitInputPixels: 25_000_000 }).resize({
+    width: VARIANT_MAX_WIDTH[variant],
+    withoutEnlargement: true,
+  })
+
+  if (mimeType === 'image/jpeg') {
+    return pipeline.jpeg({ quality: 82 }).toBuffer()
+  }
+  if (mimeType === 'image/png') {
+    return pipeline.png().toBuffer()
+  }
+  if (mimeType === 'image/webp') {
+    return pipeline.webp({ quality: 82 }).toBuffer()
+  }
+  return buffer
+}
+
 /**
  * Verify an already-stored image can still be decoded cleanly by Sharp
  * (used by the simulated identity pre-check).

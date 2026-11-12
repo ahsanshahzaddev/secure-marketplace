@@ -120,7 +120,20 @@ Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
 3. **Category Management (`/admin/categories`, `/api/admin/categories*`):**
    - Create reuses Phase 5 NFKC normalization; Rename enforces normalized uniqueness while preserving `slug` stability; Activate/Deactivate hides inactive categories from seller pickers while retaining existing assignments; Delete is rejected with `409 Conflict` if any `listings` or `listing-revisions` reference the category.
 
-## 9. Architecture Decision Records (ADRs)
+## 9. Public Marketplace, Profiles & Account Completion (Phase 7)
+1. **Single Public Visibility & Explicit DTOs (`src/server/services/public-listings.ts`):**
+   - Public storefront queries (`listPublicListings`, `getPublicListingDetail`, `getPublicSellerProfile`, `getHomepageData`) and image delivery (`authorizeFileRead`) reuse `isListingPubliclyVisible()` which requires `listing.status === 'APPROVED'` AND `listing.availability === 'ACTIVE'` AND `seller.accountStatus === 'VERIFIED'`.
+   - Every response maps through explicit allow-listed DTOs (`PublicListingCardDto`, `PublicListingDetailDto`, `PublicSellerCardDto`, `PublicProfileDto`, `UserSessionDto`), preventing emails, phones, CNIC numbers, ownership proofs, moderation notes, `passwordHash`, or `tokenHash` from crossing API or RSC boundaries.
+   - Product details accept both numeric IDs (`/listings/12`) and slugged IDs (`/listings/12-thinkpad-x1-carbon`) via `parseListingSlugOrId()`, display plain-text descriptions safely (`whitespace-pre-wrap`), show up to 4 related listings in the same category, and expose `ListingActions` as the Phase 8 extension point.
+2. **Variant Image Delivery & Cache Headers (`src/server/storage/files.ts`, `src/app/api/files/[id]/route.ts`):**
+   - `GET /api/files/[id]` supports `?variant=thumb|medium|large` (`420px`, `960px`, `1600px` max width via Sharp with `withoutEnlargement: true`) executed strictly *after* central authorization passes.
+   - Only publicly active approved listing photos (`APPROVED + ACTIVE + VERIFIED`) and active avatars of `VERIFIED` users emit `Cache-Control: public, max-age=60, must-revalidate`; all private/sold/removed/superseded files emit `private, no-store` (or return `404`).
+3. **Public Seller Profiles & Verified Dashboard Settings (`src/server/services/account.ts`):**
+   - `/u/[id]` renders verified sellers only (`PENDING`, `SUSPENDED`, and missing users identically return `404 notFound()`), displaying `city` strictly when `showCity === true`.
+   - `/dashboard/profile` (`PATCH /api/profile`) uses `.strict()` Zod validation (`updateProfileSchema`) to reject protected field tampering (`email`, `phone`, `fullName`, `role`, `accountStatus`) and validates `AVATAR` ownership/kind before superseding the old avatar.
+   - `/dashboard/account` provides Argon2id password rotation (`POST /api/account/password`, keeping the active session logged in while revoking other sessions), active session inspection/revocation (`DELETE /api/account/sessions/[id]`), and passkey removal (`DELETE /api/account/passkeys/[id]`) blocked unless at least one usable auth method remains.
+
+## 10. Architecture Decision Records (ADRs)
 - [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
 - [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
 - [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)

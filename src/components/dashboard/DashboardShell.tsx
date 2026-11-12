@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, Package, ShieldCheck, UserCog } from 'lucide-react'
+import { LayoutDashboard, Package, ShieldCheck, UserCheck, UserCog } from 'lucide-react'
 import { StatusBadge } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import type { VerificationOverviewDto } from '@/server/services/verification'
@@ -82,6 +82,7 @@ export function DashboardShell({
                   ? [
                       BASE_NAV_ITEMS[0],
                       { href: '/dashboard/listings', label: 'My Listings', icon: Package },
+                      { href: '/dashboard/profile', label: 'Profile', icon: UserCheck },
                       BASE_NAV_ITEMS[1],
                       BASE_NAV_ITEMS[2],
                     ]

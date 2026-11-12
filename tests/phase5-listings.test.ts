@@ -317,6 +317,11 @@ describe('Phase 5 Dynamic Categories, Product Listings, Ownership Evidence & Rev
     expect(quickUpdated.availability).toBe('SOLD')
     expect(quickUpdated.activeRevision).toBeNull()
 
+    // Restore listing availability to ACTIVE so promoted revision photos become publicly visible
+    await services.updateApprovedListingNonMaterial(sellerA.actor, created.id, {
+      availability: 'ACTIVE',
+    })
+
     // Material change creates ONE open PENDING revision; live listing stays unchanged
     const revPhoto = await services.uploadPrivateFile(sellerA.actor, {
       kind: 'LISTING_PHOTO',
