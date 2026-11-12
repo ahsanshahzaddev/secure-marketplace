@@ -5,10 +5,10 @@ All runtime environment variables are validated fail-fast by [`src/server/env.ts
 | Variable | Required | Default | Constraints / Notes |
 |---|---|---|---|
 | `NODE_ENV` | No | `development` | `development \| test \| production` |
-| `APP_URL` | No | `http://localhost:3000` | Valid URL used for server base URL and WebAuthn origin checks |
+| `APP_URL` | No | `http://localhost:3000` | Valid URL used for server base URL and WebAuthn origin checks; must use `https://` in `production` (except `localhost` / `127.0.0.1`) |
 | `DATABASE_URL` | Yes | — | Must start with `file:` or `libsql:` (e.g., `file:./data/securemarket.db`) |
-| `PAYLOAD_SECRET` | Yes | — | Minimum 32 characters (`openssl rand -hex 32`) |
-| `SESSION_SECRET` | Yes | — | Minimum 32 characters (`openssl rand -hex 32`), separate from `PAYLOAD_SECRET` |
+| `PAYLOAD_SECRET` | Yes | — | Minimum 32 characters (`openssl rand -hex 32`); must be high-entropy non-placeholder in `production` and distinct from `SESSION_SECRET` |
+| `SESSION_SECRET` | Yes | — | Minimum 32 characters (`openssl rand -hex 32`), distinct from `PAYLOAD_SECRET` |
 | `ARGON2_MEMORY_COST` | No | `19456` | Integer >= `19456` KiB (OWASP minimum 19 MiB) |
 | `ARGON2_TIME_COST` | No | `2` | Integer >= `2` iterations (OWASP minimum) |
 | `ARGON2_PARALLELISM` | No | `1` | Integer >= `1` |

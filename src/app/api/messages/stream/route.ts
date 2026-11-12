@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { messageEventBus, type MessageBusEvent } from '@/server/realtime/message-bus'
+import { getSessionTokenFromNextCookies } from '@/server/security/cookies'
 import {
   AuthError,
   canDeliverConversationEvent,
@@ -7,6 +8,7 @@ import {
   ForbiddenError,
   getCurrentActor,
   listMissedMessagesAfterId,
+  resolveSessionUser,
 } from '@/server/services'
 
 export const runtime = 'nodejs'
@@ -26,6 +28,7 @@ function formatSseEvent(event: MessageBusEvent): string {
 
 export async function GET(request: Request) {
   try {
+    const rawSessionToken = await getSessionTokenFromNextCookies()
     const actor = await getCurrentActor()
     if (actor.kind === 'anonymous') {
       throw new AuthError()
@@ -75,7 +78,11 @@ export async function GET(request: Request) {
 
         const subscription = messageEventBus.subscribe(actor.userId, async (event) => {
           if (closed) return
-          const allowed = await canDeliverConversationEvent(actor.userId, event.conversationId)
+          const allowed = await canDeliverConversationEvent(
+            actor.userId,
+            event.conversationId,
+            rawSessionToken,
+          )
           if (!allowed) {
             cleanup()
             return
@@ -108,7 +115,15 @@ export async function GET(request: Request) {
         }
 
         heartbeatTimer = setInterval(() => {
-          safeEnqueue(': keepalive\n\n')
+          void (async () => {
+            if (closed) return
+            const liveUser = await resolveSessionUser(rawSessionToken)
+            if (!liveUser || liveUser.id !== actor.userId || liveUser.accountStatus === 'SUSPENDED') {
+              cleanup()
+              return
+            }
+            safeEnqueue(': keepalive\n\n')
+          })()
         }, HEARTBEAT_INTERVAL_MS)
         if (typeof heartbeatTimer === 'object' && 'unref' in heartbeatTimer) {
           heartbeatTimer.unref()

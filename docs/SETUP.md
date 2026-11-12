@@ -22,18 +22,21 @@ Populate `PAYLOAD_SECRET` and `SESSION_SECRET` with distinct 32+ character secre
 pnpm migrate
 pnpm seed
 ```
-To reset the database cleanly from migrations:
+To reset the database cleanly from migrations and populate starter or demo data:
 ```bash
 pnpm migrate:fresh
 pnpm seed
+NODE_ENV=development pnpm seed -- --demo
 ```
 
 ## 4. Run & Verify
 ```bash
-pnpm dev         # Starts Next.js dev server (includes /dev/ui in development)
+pnpm dev         # Starts Next.js dev server (includes /dev/ui & /dev/outbox in development)
 pnpm typecheck   # TypeScript strict check
 pnpm lint        # ESLint
-pnpm test        # Vitest suite
+pnpm test        # Vitest Phases 1–9 suites (unit, integration, route manifest & security audit)
+pnpm test:e2e    # Playwright headless Chromium E2E + Axe WCAG 2.1 AA checks
+pnpm audit       # Dependency security audit (0 critical, 0 high via pnpm-workspace.yaml overrides)
 pnpm build       # Production build check
 ```
 

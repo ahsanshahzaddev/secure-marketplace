@@ -14,7 +14,7 @@ import {
   Shield,
   Users,
 } from 'lucide-react'
-import { Badge, Button, useToast } from '@/components/ui'
+import { useToast } from '@/components/ui'
 import { cn } from '@/lib/cn'
 
 const ADMIN_NAV = [
@@ -74,9 +74,9 @@ export function AdminShell({
                   <p className="text-[11px] text-slate-400">SecureMarket Ops</p>
                 </div>
               </div>
-              <Badge variant="info" className="border-sky-700 bg-sky-950 text-sky-200">
+              <span className="inline-flex items-center rounded-full border border-sky-700 bg-sky-950 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-sky-200">
                 ADMIN
-              </Badge>
+              </span>
             </div>
 
             <nav aria-label="Admin navigation" className="flex gap-1 overflow-x-auto lg:flex-col">
@@ -98,7 +98,7 @@ export function AdminShell({
                     className={cn(
                       'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
                       active
-                        ? 'bg-sky-600 text-white'
+                        ? 'bg-sky-700 text-white'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-white',
                     )}
                   >
@@ -125,16 +125,15 @@ export function AdminShell({
           <div className="mt-6 border-t border-slate-800 pt-4">
             <p className="truncate text-sm font-semibold text-white">{adminName}</p>
             <p className="truncate text-xs text-slate-400">{adminEmail}</p>
-            <Button
-              variant="ghost"
-              size="sm"
-              loading={loggingOut}
+            <button
+              type="button"
+              disabled={loggingOut}
               onClick={handleLogout}
-              className="mt-3 w-full justify-start text-slate-200 hover:bg-slate-800 hover:text-white"
+              className="mt-3 inline-flex h-8 w-full cursor-pointer items-center justify-start gap-2 rounded-lg px-3 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sign out
-            </Button>
+              {loggingOut ? 'Signing out…' : 'Sign out'}
+            </button>
           </div>
         </aside>
 

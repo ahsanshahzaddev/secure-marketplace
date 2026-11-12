@@ -6,6 +6,7 @@ import {
 } from '@/lib/validation/messaging'
 import { messageEventBus, type RealtimeMessagePayload } from '../realtime/message-bus'
 import { defaultRateLimitStore } from '../security/rate-limit'
+import { resolveSessionUserWithPayload } from '../security/session-lookup'
 import { assertAuthenticated, assertVerified, type Actor } from './actor'
 import {
   ConflictError,
@@ -807,13 +808,22 @@ export async function listMissedMessagesAfterId(
 }
 
 /**
- * Revalidate participant access + non-suspended account status strictly before pushing an SSE event.
+ * Revalidate active session, participant access, and non-suspended status strictly before pushing an SSE event.
  */
 export async function canDeliverConversationEvent(
   userId: number,
   conversationId: number,
+  rawSessionToken?: string | null,
 ): Promise<boolean> {
   const payload = await getPayloadClient()
+
+  if (rawSessionToken !== undefined) {
+    const sessionUser = await resolveSessionUserWithPayload(payload, rawSessionToken)
+    if (!sessionUser || sessionUser.id !== userId) {
+      return false
+    }
+  }
+
   const freshUser = await payload
     .findByID({ collection: 'users', id: userId, depth: 0, overrideAccess: true })
     .catch(() => null)

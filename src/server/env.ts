@@ -63,6 +63,48 @@ const envSchema = z.object({
   SEED_ADMIN_FULL_NAME: z.string().optional(),
   SEED_ADMIN_PHONE: z.string().optional(),
 })
+  .superRefine((data, ctx) => {
+    if (data.PAYLOAD_SECRET === data.SESSION_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SESSION_SECRET'],
+        message: 'SESSION_SECRET must be distinct from PAYLOAD_SECRET',
+      })
+    }
+
+    if (data.NODE_ENV === 'production') {
+      const placeholderPattern = /^(changeme|placeholder|default|secret|password|0123456789)/i
+      for (const field of ['PAYLOAD_SECRET', 'SESSION_SECRET'] as const) {
+        const value = data[field]
+        if (new Set(value).size < 8 || placeholderPattern.test(value)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `${field} must be a high-entropy non-placeholder secret in production`,
+          })
+        }
+      }
+
+      try {
+        const parsedAppUrl = new URL(data.APP_URL)
+        const isLocalHost =
+          parsedAppUrl.hostname === 'localhost' || parsedAppUrl.hostname === '127.0.0.1'
+        if (!isLocalHost && parsedAppUrl.protocol !== 'https:') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['APP_URL'],
+            message: 'APP_URL must use https:// in production (except localhost/127.0.0.1)',
+          })
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['APP_URL'],
+          message: 'APP_URL must be a valid URL',
+        })
+      }
+    }
+  })
 
 export type AppEnv = z.infer<typeof envSchema>
 

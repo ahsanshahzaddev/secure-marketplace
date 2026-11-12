@@ -146,7 +146,13 @@ Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
    - Verified users can file `LISTING`, `USER`, or `CONVERSATION` reports (participant-only; no self-reports), deduplicated while active (`OPEN`/`REVIEWING`) via `Reports.activeUniqueKey`. Reporters see only report `status` and generic `resolutionNote`, never moderator identity or user-level actions.
    - Admins have no general message browser: `CONVERSATION` message logs are viewable exclusively inside `/admin/reports/[id]` strictly scoped to `report.targetConversation`. Enforce actions delegate directly to Phase 6 `removeListingByAdmin()` and Phase 4 `suspendUser()` with `expectedStatus` concurrency checks.
 
-## 11. Architecture Decision Records (ADRs)
+## 11. Final Hardening, Route Audit & Testing (Phase 9)
+- **Live SSE Session Revalidation:** `canDeliverConversationEvent()` (`src/server/services/messaging.ts`) and `GET /api/messages/stream` pass the active `sm_session` cookie token to `resolveSessionUserWithPayload()` on both event delivery and keepalive heartbeats so expired, logged-out, or suspended sessions close open SSE streams automatically.
+- **Fail-Fast Secret & Production URL Validation:** `src/server/env.ts` `.superRefine()` requires `PAYLOAD_SECRET !== SESSION_SECRET`, rejects placeholder or low-entropy secrets in `production`, and requires HTTPS on non-local `APP_URL` in `production`.
+- **Automated Route/Action Manifest & E2E Accessibility:** `tests/phase9-security-audit.test.ts` statically and functionally verifies all 60 API route files, zero `'use server'` actions, zero `dangerouslySetInnerHTML`, Payload REST/GraphQL denials, CSRF, IDOR, mass assignment, disguised SVG rejection, and rate limits; `tests/e2e/core-journey.spec.ts` runs Chromium end-to-end tests + `@axe-core/playwright` accessibility checks against `next start`.
+- **Demo Runbook & Full Threat Model:** Documented in `README.md`, [DEMO.md](./DEMO.md), and [SECURITY.md](./SECURITY.md).
+
+## 12. Architecture Decision Records (ADRs)
 - [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
 - [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
 - [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)

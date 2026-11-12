@@ -3,6 +3,8 @@ allowBuilds:
   sharp: true
   '@node-rs/argon2': true
   '@libsql/client': true
+overrides:
+  dompurify: '>=3.4.17'
 minimumReleaseAgeExclude:
   - lucide-react@1.72.0
   - prettier@3.10.0
