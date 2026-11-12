@@ -6,12 +6,15 @@ import {
   ClipboardCheck,
   Clock,
   FileSearch,
+  Flag,
   FolderTree,
   GitPullRequest,
   Package,
   PackageCheck,
   PackageX,
+  ShieldAlert,
   Trash2,
+  UserX,
   Users,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
@@ -121,6 +124,34 @@ export default async function AdminDashboardPage() {
       href: '/admin/categories',
       icon: FolderTree,
       tone: 'text-slate-700 bg-slate-100',
+    },
+    {
+      label: 'Open Reports',
+      value: stats.openReports,
+      href: '/admin/reports?status=OPEN',
+      icon: Flag,
+      tone: 'text-amber-700 bg-amber-50',
+    },
+    {
+      label: 'Reports Under Review',
+      value: stats.reviewingReports,
+      href: '/admin/reports?status=REVIEWING',
+      icon: FileSearch,
+      tone: 'text-[#0f4c81] bg-sky-50',
+    },
+    {
+      label: 'Reported Users',
+      value: stats.reportedUsersCount,
+      href: '/admin/reports?targetType=USER',
+      icon: UserX,
+      tone: 'text-red-700 bg-red-50',
+    },
+    {
+      label: 'Reported Listings',
+      value: stats.reportedListingsCount,
+      href: '/admin/reports?targetType=LISTING',
+      icon: ShieldAlert,
+      tone: 'text-red-700 bg-red-50',
     },
   ] as const
 

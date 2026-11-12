@@ -133,7 +133,20 @@ Payload CMS 3.x Local API + @payloadcms/db-sqlite (Drizzle ORM) ──► SQLite
    - `/dashboard/profile` (`PATCH /api/profile`) uses `.strict()` Zod validation (`updateProfileSchema`) to reject protected field tampering (`email`, `phone`, `fullName`, `role`, `accountStatus`) and validates `AVATAR` ownership/kind before superseding the old avatar.
    - `/dashboard/account` provides Argon2id password rotation (`POST /api/account/password`, keeping the active session logged in while revoking other sessions), active session inspection/revocation (`DELETE /api/account/sessions/[id]`), and passkey removal (`DELETE /api/account/passkeys/[id]`) blocked unless at least one usable auth method remains.
 
-## 10. Architecture Decision Records (ADRs)
+## 10. Buyer-Seller Messaging (SSE) & Moderation Reports (Phase 8)
+1. **Private Conversation Service (`src/server/services/messaging.ts`):**
+   - Conversations are uniquely scoped per `(listing, buyer)` pair on publicly visible (`APPROVED` + `ACTIVE` + seller `VERIFIED`) listings; sellers cannot start conversations on their own listings, and no contact button appears on `/u/[id]`.
+   - Every operation (`getConversationDetail`, `sendConversationMessage`, `markConversationRead`, and SSE pre-delivery check `canDeliverConversationEvent`) passes through the central `assertParticipant(conversationId, actor)` gate and returns `404 NotFoundError` to non-participants.
+   - Replies enforce `1..2000` plain text, rate limits, non-suspended verified/participant status, and read-only lock automatically when a listing becomes `SOLD`/`REMOVED` or either participant is `SUSPENDED`/unverified.
+2. **Independent Read Tracking (`Messages.readAt`):**
+   - Because each two-party message has one sender and one counterparty recipient, `Messages.readAt` (marked exclusively when the recipient invokes `POST /api/messages/conversations/[id]/read`) encodes both independent unread counts (`sender !== viewerId && !readAt`) and sender `"Read"` indicators without redundant per-user cursor columns. Opening the conversation list or fetching history never marks messages read implicitly.
+3. **Single-Instance SSE Architecture (`src/server/realtime/message-bus.ts`, `GET /api/messages/stream`):**
+   - Real-time push uses Node.js Runtime Server-Sent Events (`force-dynamic`, `text/event-stream`, 20s `: keepalive` heartbeats, `afterId` cursor catch-up, max `5` concurrent streams per user, `globalThis` singleton in-process bus) instead of Socket.IO so streams share Next.js's existing HttpOnly cookie auth cleanly on a single Node server. Events publish strictly *after* database commit and revalidate `canDeliverConversationEvent()` before pushing any frame. In development HMR, `globalThis` preserves subscriptions across module reloads; multi-instance horizontal scaling can swap in a Redis Pub/Sub `MessageEventBus` without changing services or route handlers.
+4. **Reporting & Scoped Admin Moderation (`src/server/services/reports.ts`, `/dashboard/reports`, `/admin/reports*`):**
+   - Verified users can file `LISTING`, `USER`, or `CONVERSATION` reports (participant-only; no self-reports), deduplicated while active (`OPEN`/`REVIEWING`) via `Reports.activeUniqueKey`. Reporters see only report `status` and generic `resolutionNote`, never moderator identity or user-level actions.
+   - Admins have no general message browser: `CONVERSATION` message logs are viewable exclusively inside `/admin/reports/[id]` strictly scoped to `report.targetConversation`. Enforce actions delegate directly to Phase 6 `removeListingByAdmin()` and Phase 4 `suspendUser()` with `expectedStatus` concurrency checks.
+
+## 11. Architecture Decision Records (ADRs)
 - [ADR 001: Argon2id Password Hashing and Payload Admin Coexistence](./decisions/001-argon2id-auth-and-payload-admin.md)
 - [ADR 002: Default-Deny Payload Surface](./decisions/002-default-deny-payload-surface.md)
 - [ADR 003: Real-Time Messaging via SSE](./decisions/003-realtime-sse-messaging.md)

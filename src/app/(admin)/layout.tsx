@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AdminShell } from '@/components/admin/AdminShell'
-import { getCurrentActor } from '@/server/services'
+import { getAdminOpenReportsCount, getCurrentActor } from '@/server/services'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,8 +14,14 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     notFound()
   }
 
+  const openReportsCount = await getAdminOpenReportsCount(actor).catch(() => 0)
+
   return (
-    <AdminShell adminName={actor.displayName} adminEmail={actor.email}>
+    <AdminShell
+      adminName={actor.displayName}
+      adminEmail={actor.email}
+      openReportsCount={openReportsCount}
+    >
       {children}
     </AdminShell>
   )

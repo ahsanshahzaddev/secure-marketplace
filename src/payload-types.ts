@@ -425,6 +425,7 @@ export interface Report {
   resolutionNote?: string | null;
   resolvedBy?: (number | null) | User;
   resolvedAt?: string | null;
+  activeUniqueKey?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -767,6 +768,7 @@ export interface ReportsSelect<T extends boolean = true> {
   resolutionNote?: T;
   resolvedBy?: T;
   resolvedAt?: T;
+  activeUniqueKey?: T;
   updatedAt?: T;
   createdAt?: T;
 }

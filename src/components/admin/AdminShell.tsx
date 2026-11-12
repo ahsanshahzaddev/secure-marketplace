@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   ClipboardCheck,
   FileCheck2,
+  Flag,
   FolderTree,
   LayoutDashboard,
   LogOut,
@@ -23,15 +24,18 @@ const ADMIN_NAV = [
   { href: '/admin/products', label: 'Product management', icon: Package },
   { href: '/admin/categories', label: 'Category management', icon: FolderTree },
   { href: '/admin/users', label: 'User management', icon: Users },
+  { href: '/admin/reports', label: 'Reports', icon: Flag },
 ] as const
 
 export function AdminShell({
   adminName,
   adminEmail,
+  openReportsCount = 0,
   children,
 }: {
   adminName: string
   adminEmail: string
+  openReportsCount?: number
   children: ReactNode
 }) {
   const pathname = usePathname()
@@ -92,14 +96,26 @@ export function AdminShell({
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
+                      'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',
                       active
                         ? 'bg-sky-600 text-white'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-white',
                     )}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {item.label}
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {item.label}
+                    </span>
+                    {item.href === '/admin/reports' && openReportsCount > 0 ? (
+                      <span
+                        className={cn(
+                          'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold',
+                          active ? 'bg-white text-sky-700' : 'bg-amber-400 text-slate-950',
+                        )}
+                      >
+                        {openReportsCount > 99 ? '99+' : openReportsCount}
+                      </span>
+                    ) : null}
                   </Link>
                 )
               })}

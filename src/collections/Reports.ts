@@ -7,6 +7,10 @@ export const Reports: CollectionConfig = {
   indexes: [
     { fields: ['status', 'createdAt'] },
     { fields: ['targetType', 'status'] },
+    { fields: ['reporter', 'status'] },
+    { fields: ['targetListing', 'status'] },
+    { fields: ['targetUser', 'status'] },
+    { fields: ['targetConversation', 'status'] },
   ],
   fields: [
     {
@@ -88,6 +92,14 @@ export const Reports: CollectionConfig = {
     {
       name: 'resolvedAt',
       type: 'date',
+    },
+    {
+      // Populated while OPEN/REVIEWING (`${reporter}:${targetType}:${targetId}`); cleared on close so SQLite enforces one active report per (reporter, target).
+      name: 'activeUniqueKey',
+      type: 'text',
+      unique: true,
+      index: true,
+      hidden: true,
     },
   ],
 }

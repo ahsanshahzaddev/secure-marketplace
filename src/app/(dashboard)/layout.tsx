@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
-import { getCurrentActor, getVerificationOverview } from '@/server/services'
+import { RealtimeMessagesProvider } from '@/components/dashboard/RealtimeMessagesProvider'
+import { getCurrentActor, getUnreadMessageCount, getVerificationOverview } from '@/server/services'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +15,16 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     redirect('/auth/status?suspended=1')
   }
 
-  const overview = await getVerificationOverview(actor)
-  return <DashboardShell overview={overview}>{children}</DashboardShell>
+  const [overview, unread] = await Promise.all([
+    getVerificationOverview(actor),
+    getUnreadMessageCount(actor).catch(() => ({ unreadCount: 0 })),
+  ])
+
+  const realtimeEnabled = actor.accountStatus === 'VERIFIED' || unread.unreadCount > 0
+
+  return (
+    <RealtimeMessagesProvider enabled={realtimeEnabled} initialUnreadCount={unread.unreadCount}>
+      <DashboardShell overview={overview}>{children}</DashboardShell>
+    </RealtimeMessagesProvider>
+  )
 }

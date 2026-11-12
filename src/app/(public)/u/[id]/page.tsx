@@ -3,9 +3,10 @@ import { notFound } from 'next/navigation'
 import { Calendar, ChevronRight, MapPin, PackageOpen, ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next'
 import { ProductCard } from '@/components/marketplace/ProductCard'
+import { ReportDialogButton } from '@/components/reports/ReportDialogButton'
 import { Avatar, Badge, Card, EmptyState } from '@/components/ui'
 import { formatMonthYear } from '@/lib/format'
-import { getPublicSellerProfile } from '@/server/services'
+import { getCurrentActor, getPublicSellerProfile } from '@/server/services'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,12 +47,17 @@ export default async function PublicSellerProfilePage({
     notFound()
   }
 
-  const data = await getPublicSellerProfile(sellerId).catch(() => null)
+  const [data, actor] = await Promise.all([
+    getPublicSellerProfile(sellerId).catch(() => null),
+    getCurrentActor(),
+  ])
   if (!data) {
     notFound()
   }
 
   const { profile, listings, totalListings } = data
+  const canReportSeller =
+    actor.kind === 'user' && actor.accountStatus === 'VERIFIED' && actor.userId !== profile.id
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
@@ -110,12 +116,23 @@ export default async function PublicSellerProfilePage({
             </div>
           </div>
 
-          <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950 sm:max-w-xs">
-            <p className="font-semibold">What identity verification covers</p>
-            <p className="mt-1 leading-relaxed text-emerald-900">
-              This user completed email, phone, CNIC, and selfie review by a SecureMarket
-              administrator. Always inspect items in person before payment.
-            </p>
+          <div className="flex flex-col items-start gap-3 sm:items-end">
+            <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950 sm:max-w-xs">
+              <p className="font-semibold">What identity verification covers</p>
+              <p className="mt-1 leading-relaxed text-emerald-900">
+                This user completed email, phone, CNIC, and selfie review by a SecureMarket
+                administrator. Always inspect items in person before payment.
+              </p>
+            </div>
+            {canReportSeller ? (
+              <ReportDialogButton
+                targetType="USER"
+                targetId={profile.id}
+                buttonLabel="Report seller"
+                variant="outline"
+                size="sm"
+              />
+            ) : null}
           </div>
         </div>
       </Card>

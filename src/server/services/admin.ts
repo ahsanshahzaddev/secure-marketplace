@@ -30,6 +30,10 @@ export interface AdminDashboardStatsDto {
   rejectedListings: number
   removedListings: number
   totalCategories: number
+  openReports: number
+  reviewingReports: number
+  reportedUsersCount: number
+  reportedListingsCount: number
 }
 
 export interface AdminVerificationListItemDto {
@@ -180,6 +184,10 @@ export async function getAdminDashboardStats(actor: Actor): Promise<AdminDashboa
     rejectedListings,
     removedListings,
     totalCategories,
+    openReports,
+    reviewingReports,
+    activeUserReports,
+    activeListingReports,
   ] = await Promise.all([
     payload.count({ collection: 'users', overrideAccess: true }),
     payload.count({
@@ -234,7 +242,53 @@ export async function getAdminDashboardStats(actor: Actor): Promise<AdminDashboa
       overrideAccess: true,
     }),
     payload.count({ collection: 'categories', overrideAccess: true }),
+    payload.count({
+      collection: 'reports',
+      where: { status: { equals: 'OPEN' } },
+      overrideAccess: true,
+    }),
+    payload.count({
+      collection: 'reports',
+      where: { status: { equals: 'REVIEWING' } },
+      overrideAccess: true,
+    }),
+    payload.find({
+      collection: 'reports',
+      where: {
+        and: [
+          { targetType: { equals: 'USER' } },
+          { status: { in: ['OPEN', 'REVIEWING'] } },
+        ],
+      },
+      limit: 500,
+      depth: 0,
+      overrideAccess: true,
+    }),
+    payload.find({
+      collection: 'reports',
+      where: {
+        and: [
+          { targetType: { equals: 'LISTING' } },
+          { status: { in: ['OPEN', 'REVIEWING'] } },
+        ],
+      },
+      limit: 500,
+      depth: 0,
+      overrideAccess: true,
+    }),
   ])
+
+  const reportedUsersSet = new Set<number>()
+  for (const rep of activeUserReports.docs) {
+    const id = typeof rep.targetUser === 'object' ? rep.targetUser?.id : rep.targetUser
+    if (typeof id === 'number') reportedUsersSet.add(id)
+  }
+
+  const reportedListingsSet = new Set<number>()
+  for (const rep of activeListingReports.docs) {
+    const id = typeof rep.targetListing === 'object' ? rep.targetListing?.id : rep.targetListing
+    if (typeof id === 'number') reportedListingsSet.add(id)
+  }
 
   return {
     totalUsers: totalUsers.totalDocs,
@@ -251,6 +305,10 @@ export async function getAdminDashboardStats(actor: Actor): Promise<AdminDashboa
     rejectedListings: rejectedListings.totalDocs,
     removedListings: removedListings.totalDocs,
     totalCategories: totalCategories.totalDocs,
+    openReports: openReports.totalDocs,
+    reviewingReports: reviewingReports.totalDocs,
+    reportedUsersCount: reportedUsersSet.size,
+    reportedListingsCount: reportedListingsSet.size,
   }
 }
 
