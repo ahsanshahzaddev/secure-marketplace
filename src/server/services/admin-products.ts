@@ -780,8 +780,8 @@ export async function reviewListingSubmission(
       })
       emailNotice = {
         to: sellerDoc.email,
-        subject: `SecureMarket: Listing "${listing.title}" approved`,
-        text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" has been approved and is now ready for the marketplace.\n\nRegards,\nSecureMarket Admin Team`,
+        subject: `SLX: Listing "${listing.title}" approved`,
+        text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" has been approved and is now ready for the marketplace.\n\nRegards,\nSLX Admin Team`,
       }
     } else if (input.action === 'REJECT') {
       await payload.update({
@@ -806,8 +806,8 @@ export async function reviewListingSubmission(
       })
       emailNotice = {
         to: sellerDoc.email,
-        subject: `SecureMarket: Listing "${listing.title}" rejected`,
-        text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" was rejected for the following reason:\n${input.reason}\n\nYou may revise your draft and resubmit for review.\n\nRegards,\nSecureMarket Admin Team`,
+        subject: `SLX: Listing "${listing.title}" rejected`,
+        text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" was rejected for the following reason:\n${input.reason}\n\nYou may revise your draft and resubmit for review.\n\nRegards,\nSLX Admin Team`,
       }
     } else {
       await payload.update({
@@ -832,8 +832,8 @@ export async function reviewListingSubmission(
       })
       emailNotice = {
         to: sellerDoc.email,
-        subject: `SecureMarket: More information requested for "${listing.title}"`,
-        text: `Hi ${sellerDoc.displayName},\n\nAn administrator requested additional information before approving "${listing.title}":\n${input.message}\n\nYour listing has been returned to DRAFT so you can update and resubmit it.\n\nRegards,\nSecureMarket Admin Team`,
+        subject: `SLX: More information requested for "${listing.title}"`,
+        text: `Hi ${sellerDoc.displayName},\n\nAn administrator requested additional information before approving "${listing.title}":\n${input.message}\n\nYour listing has been returned to DRAFT so you can update and resubmit it.\n\nRegards,\nSLX Admin Team`,
       }
     }
   })
@@ -902,8 +902,8 @@ export async function reviewListingRevision(
     })
     await emailProvider.send({
       to: sellerDoc.email,
-      subject: `SecureMarket: Listing changes for "${rev.title}" approved`,
-      text: `Hi ${sellerDoc.displayName},\n\nYour proposed edits for "${rev.title}" have been approved and are now live on your listing.\n\nRegards,\nSecureMarket Admin Team`,
+      subject: `SLX: Listing changes for "${rev.title}" approved`,
+      text: `Hi ${sellerDoc.displayName},\n\nYour proposed edits for "${rev.title}" have been approved and are now live on your listing.\n\nRegards,\nSLX Admin Team`,
     })
   } else if (input.action === 'REJECT') {
     await rejectRevision(admin, revisionId, input.reason, {
@@ -912,8 +912,8 @@ export async function reviewListingRevision(
     })
     await emailProvider.send({
       to: sellerDoc.email,
-      subject: `SecureMarket: Listing changes for "${listing.title}" rejected`,
-      text: `Hi ${sellerDoc.displayName},\n\nYour proposed revision for "${listing.title}" was rejected for the following reason:\n${input.reason}\n\nYour existing approved listing remains unchanged.\n\nRegards,\nSecureMarket Admin Team`,
+      subject: `SLX: Listing changes for "${listing.title}" rejected`,
+      text: `Hi ${sellerDoc.displayName},\n\nYour proposed revision for "${listing.title}" was rejected for the following reason:\n${input.reason}\n\nYour existing approved listing remains unchanged.\n\nRegards,\nSLX Admin Team`,
     })
   } else {
     await requestRevisionMoreInfo(admin, revisionId, input.message, {
@@ -921,8 +921,8 @@ export async function reviewListingRevision(
     })
     await emailProvider.send({
       to: sellerDoc.email,
-      subject: `SecureMarket: More information needed for listing revision "${listing.title}"`,
-      text: `Hi ${sellerDoc.displayName},\n\nAn administrator requested more information on your pending revision for "${listing.title}":\n${input.message}\n\nYour approved listing stays live while you update the pending revision.\n\nRegards,\nSecureMarket Admin Team`,
+      subject: `SLX: More information needed for listing revision "${listing.title}"`,
+      text: `Hi ${sellerDoc.displayName},\n\nAn administrator requested more information on your pending revision for "${listing.title}":\n${input.message}\n\nYour approved listing stays live while you update the pending revision.\n\nRegards,\nSLX Admin Team`,
     })
   }
 
@@ -1142,8 +1142,8 @@ export async function removeListingByAdmin(
     if (sellerDoc) {
       emailNotice = {
         to: sellerDoc.email,
-        subject: `SecureMarket: Listing "${listing.title}" removed`,
-        text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" has been removed by an administrator for the following reason:\n${input.reason}\n\nRegards,\nSecureMarket Admin Team`,
+        subject: `SLX: Listing "${listing.title}" removed`,
+        text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" has been removed by an administrator for the following reason:\n${input.reason}\n\nRegards,\nSLX Admin Team`,
       }
     }
   })
@@ -1246,8 +1246,8 @@ export async function restoreListingByAdmin(
 
     emailNotice = {
       to: sellerDoc.email,
-      subject: `SecureMarket: Listing "${listing.title}" restored`,
-      text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" has been restored by an administrator.\n\nRegards,\nSecureMarket Admin Team`,
+      subject: `SLX: Listing "${listing.title}" restored`,
+      text: `Hi ${sellerDoc.displayName},\n\nYour listing "${listing.title}" has been restored by an administrator.\n\nRegards,\nSLX Admin Team`,
     }
   })
 

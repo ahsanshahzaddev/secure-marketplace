@@ -1,7 +1,9 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --bg-canvas: #f8fafc;
+  --bg-canvas: #f4f7fb;
   --bg-surface: #ffffff;
   --bg-subtle: #f1f5f9;
   --text-primary: #0f172a;
@@ -10,8 +12,8 @@
   --border-default: #e2e8f0;
   --border-strong: #cbd5e1;
 
-  --brand-primary: #0f4c81;
-  --brand-primary-hover: #0c3d68;
+  --brand-primary: #155eef;
+  --brand-primary-hover: #1048c4;
   --brand-accent: #047857;
   --brand-accent-soft: #ecfdf5;
 
@@ -26,6 +28,10 @@
     color-scheme: light;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
@@ -38,10 +44,150 @@
       'Segoe UI',
       sans-serif;
     -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(circle at 12% -10%, rgb(219 234 254 / 0.75), transparent 28rem),
+      radial-gradient(circle at 92% 0%, rgb(224 231 255 / 0.62), transparent 24rem);
+  }
+
+  ::selection {
+    background: #bfdbfe;
+    color: #0f172a;
+  }
+
+  a,
+  button,
+  input,
+  textarea,
+  select {
+    transition-duration: 160ms;
   }
 
   *:focus-visible {
     outline: 2px solid var(--brand-primary);
     outline-offset: 2px;
+  }
+
+  .dark body {
+    --bg-canvas: #0b1220;
+    --bg-surface: #111827;
+    --bg-subtle: #1e293b;
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --border-default: #263449;
+    --border-strong: #3b4b64;
+    background-color: #0b1220 !important;
+    background-image:
+      radial-gradient(circle at 12% -10%, rgb(30 64 175 / 0.22), transparent 28rem),
+      radial-gradient(circle at 92% 0%, rgb(67 56 202 / 0.18), transparent 24rem);
+  }
+
+  .dark .bg-white {
+    background-color: #111827 !important;
+  }
+  .dark .bg-slate-50,
+  .dark .bg-slate-50\/80 {
+    background-color: #172033;
+  }
+  .dark .bg-slate-100 {
+    background-color: #1e293b;
+  }
+  .dark .text-black,
+  .dark .text-slate-950,
+  .dark .text-slate-900,
+  .dark .text-slate-800,
+  .dark .text-gray-950,
+  .dark .text-gray-900,
+  .dark .text-zinc-950,
+  .dark .text-zinc-900,
+  .dark [class~='text-[#0f4c81]'] {
+    color: #f8fafc !important;
+  }
+  .dark .text-slate-700,
+  .dark .text-gray-700,
+  .dark .text-zinc-700 {
+    color: #e2e8f0 !important;
+  }
+  .dark .text-slate-700,
+  .dark .text-slate-600,
+  .dark .text-gray-600,
+  .dark .text-zinc-600 {
+    color: #cbd5e1 !important;
+  }
+  .dark .text-slate-500,
+  .dark .text-slate-400,
+  .dark .text-gray-500,
+  .dark .text-gray-400,
+  .dark .text-zinc-500,
+  .dark .text-zinc-400 {
+    color: #94a3b8 !important;
+  }
+  .dark .text-blue-700,
+  .dark .text-blue-600,
+  .dark .text-sky-700,
+  .dark .text-emerald-700,
+  .dark .text-emerald-600,
+  .dark .text-amber-700,
+  .dark .text-red-700,
+  .dark .text-red-800,
+  .dark .text-\[\#0f4c81\] {
+    color: #93c5fd !important;
+  }
+  .dark .bg-blue-50,
+  .dark .bg-sky-50,
+  .dark .bg-emerald-50,
+  .dark .bg-amber-50,
+  .dark .bg-red-50 {
+    background-color: #172033 !important;
+  }
+  .dark [class~='text-[#0f4c81]'] {
+    color: #93c5fd !important;
+  }
+  .dark .border-slate-200,
+  .dark .border-slate-200\/80,
+  .dark .border-slate-100 {
+    border-color: #263449;
+  }
+  .dark .border-slate-300 {
+    border-color: #3b4b64;
+  }
+  .dark input,
+  .dark textarea,
+  .dark select {
+    background-color: #111827;
+    color: #f8fafc;
+    border-color: #3b4b64;
+  }
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #64748b;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .motion-rise {
+      animation: motion-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    .motion-fade {
+      animation: motion-fade 500ms ease both;
+    }
+  }
+
+  @keyframes motion-rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes motion-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 }

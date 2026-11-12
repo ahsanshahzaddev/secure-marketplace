@@ -7,9 +7,9 @@ import { getCurrentActor } from '@/server/services'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'SecureMarket — Identity-Verified Classifieds',
+  title: 'SLX — Buy, sell, and discover locally',
   description:
-    'A security-first classifieds marketplace with identity verification and admin-reviewed listings.',
+    'SLX is a focused marketplace for buying, selling, and discovering useful things nearby.',
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
@@ -25,7 +25,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   return (
     <html lang="en">
-      <body className="flex min-h-screen flex-col bg-[#f8fafc] text-slate-900">
+      <body className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         <ToastProvider>
           <SiteHeader actor={headerActor} />
           <main className="flex-1">{children}</main>

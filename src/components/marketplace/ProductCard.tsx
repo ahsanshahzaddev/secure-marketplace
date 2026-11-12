@@ -8,7 +8,7 @@ export function ProductCard({ listing }: { listing: PublicListingCardDto }) {
   return (
     <Link
       href={`/listings/${listing.slugId}`}
-      className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-slate-300 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f4c81]"
+      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-xl hover:shadow-slate-900/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f4c81]"
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
         {listing.thumbnailFileId ? (
@@ -17,7 +17,7 @@ export function ProductCard({ listing }: { listing: PublicListingCardDto }) {
             src={`/api/files/${listing.thumbnailFileId}?variant=thumb`}
             alt={listing.title}
             loading="lazy"
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-slate-400">
@@ -44,10 +44,7 @@ export function ProductCard({ listing }: { listing: PublicListingCardDto }) {
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
           <span className="inline-flex min-w-0 items-center gap-1 font-medium text-slate-700">
-            <ShieldCheck
-              className="h-3.5 w-3.5 shrink-0 text-emerald-700"
-              aria-hidden="true"
-            />
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
             <span className="truncate">{listing.sellerDisplayName}</span>
           </span>
           <span className="shrink-0 text-slate-500">{formatShortDate(listing.createdAt)}</span>

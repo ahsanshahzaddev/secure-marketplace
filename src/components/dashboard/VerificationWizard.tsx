@@ -1,10 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
-import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser'
 import {
   AlertTriangle,
   Camera,
@@ -30,62 +29,62 @@ import {
 } from '@/components/ui'
 import { postJson } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
-import {
-  verificationPersonalInfoSchema,
-  type FileKind,
-} from '@/lib/validation/verification'
+import { verificationPersonalInfoSchema, type FileKind } from '@/lib/validation/verification'
 import type { StoredFileDto } from '@/server/services/files'
 import type { VerificationOverviewDto } from '@/server/services/verification'
 import type { WebAuthnCredentialDto } from '@/server/services/webauthn'
 
 const STEPS = [
-  { id: 1, title: 'Email & Phone' },
   { id: 2, title: 'Personal Info' },
   { id: 3, title: 'CNIC Upload' },
   { id: 4, title: 'Selfie Capture' },
-  { id: 5, title: 'Device Passkey' },
   { id: 6, title: 'Review & Submit' },
 ] as const
 
-export function VerificationWizard({ initialOverview }: { initialOverview: VerificationOverviewDto }) {
+export function VerificationWizard({
+  initialOverview,
+}: {
+  initialOverview: VerificationOverviewDto
+}) {
   const router = useRouter()
   const { notify } = useToast()
   const overview = initialOverview
 
-  const [step, setStep] = useState<number>(1)
+  const [step, setStep] = useState<number>(2)
 
-  // Step 2: Personal info
+  // Step 1: Personal info
   const [cnicNumber, setCnicNumber] = useState(overview.latestApplication?.cnicNumber ?? '')
   const [dateOfBirth, setDateOfBirth] = useState(overview.latestApplication?.dateOfBirth ?? '')
   const [address, setAddress] = useState(overview.latestApplication?.address ?? '')
   const [city, setCity] = useState(overview.latestApplication?.city ?? '')
   const [personalErrors, setPersonalErrors] = useState<Record<string, string[]>>({})
 
-  // Step 3 & 4: Uploaded files
+  // Step 2 & 3: Uploaded files
   const [cnicFront, setCnicFront] = useState<StoredFileDto | null>(overview.activeFiles.cnicFront)
   const [cnicBack, setCnicBack] = useState<StoredFileDto | null>(overview.activeFiles.cnicBack)
   const [selfie, setSelfie] = useState<StoredFileDto | null>(overview.activeFiles.selfie)
   const [uploadingKind, setUploadingKind] = useState<FileKind | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
 
-  // Step 4: Camera state
+  // Step 3: Camera state
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
 
-  // Step 5: Passkeys
-  const [passkeys, setPasskeys] = useState<WebAuthnCredentialDto[]>(overview.passkeys)
+  // Passkeys remain optional account security credentials, but are not part of
+  // identity verification and are managed from the Account page.
+  const [passkeys] = useState<WebAuthnCredentialDto[]>(overview.passkeys)
   const [deviceLabel, setDeviceLabel] = useState('My Device')
-  const [registeringPasskey, setRegisteringPasskey] = useState(false)
+  const [registeringPasskey] = useState(false)
   const [passkeyError, setPasskeyError] = useState<string | null>(null)
-  const webAuthnSupported = useSyncExternalStore(
-    () => () => {},
-    () => browserSupportsWebAuthn(),
-    () => true,
-  )
+  const webAuthnSupported = browserSupportsWebAuthn()
 
-  // Step 6: Submit
+  function handleRegisterPasskey() {
+    setPasskeyError('Passkeys are optional and can be managed from Account settings.')
+  }
+
+  // Step 4: Submit
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -196,62 +195,6 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
     await uploadFile('SELFIE', blob, `selfie-${Date.now()}.jpg`)
   }
 
-  async function handleRegisterPasskey() {
-    setPasskeyError(null)
-    if (!webAuthnSupported) {
-      setPasskeyError('WebAuthn passkeys are not supported in this browser.')
-      return
-    }
-    if (!deviceLabel.trim()) {
-      setPasskeyError('Enter a name for this device passkey.')
-      return
-    }
-
-    setRegisteringPasskey(true)
-    try {
-      const optRes = await postJson<{
-        options: PublicKeyCredentialCreationOptionsJSON
-        challengeToken: string
-      }>('/api/webauthn/register/options', { deviceLabel: deviceLabel.trim() })
-
-      if (!optRes.ok || !optRes.data) {
-        setPasskeyError(optRes.message ?? 'Could not initialize passkey registration.')
-        return
-      }
-
-      const attestation = await startRegistration({ optionsJSON: optRes.data.options })
-
-      const verifyRes = await postJson<{ credential: WebAuthnCredentialDto }>(
-        '/api/webauthn/register/verify',
-        {
-          challengeToken: optRes.data.challengeToken,
-          deviceLabel: deviceLabel.trim(),
-          response: attestation,
-        },
-      )
-
-      if (!verifyRes.ok || !verifyRes.data) {
-        setPasskeyError(verifyRes.message ?? 'Passkey verification failed.')
-        return
-      }
-
-      setPasskeys((prev) => [verifyRes.data!.credential, ...prev])
-      notify({
-        title: 'Passkey registered',
-        description: `Registered "${verifyRes.data.credential.deviceLabel}"`,
-        variant: 'success',
-      })
-    } catch (err) {
-      const msg =
-        err instanceof Error && err.name === 'NotAllowedError'
-          ? 'Passkey prompt was cancelled or timed out.'
-          : 'Passkey registration failed. Ensure you are on localhost or HTTPS with a screen lock/biometric authenticator enabled.'
-      setPasskeyError(msg)
-    } finally {
-      setRegisteringPasskey(false)
-    }
-  }
-
   function validatePersonalStep(): boolean {
     const parsed = verificationPersonalInfoSchema.safeParse({
       cnicNumber,
@@ -275,23 +218,14 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
 
   async function handleSubmitApplication() {
     setSubmitError(null)
-    if (!overview.emailVerified || !overview.phoneVerified) {
-      setSubmitError('Verify both your email and phone number before submitting.')
-      return
-    }
     if (!validatePersonalStep()) {
-      setSubmitError('Please fix your personal details in Step 2.')
+      setSubmitError('Please fix your personal details in Step 1.')
       return
     }
     if (!cnicFront || !cnicBack || !selfie) {
       setSubmitError('Upload CNIC front, CNIC back, and a selfie before submitting.')
       return
     }
-    if (passkeys.length === 0) {
-      setSubmitError('Register a device passkey in Step 5 before submitting.')
-      return
-    }
-
     setSubmitting(true)
     const res = await postJson('/api/verification/submit', {
       cnicNumber,
@@ -325,11 +259,9 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
   }).success
 
   const stepDone: Record<number, boolean> = {
-    1: overview.emailVerified && overview.phoneVerified,
     2: personalComplete,
     3: Boolean(cnicFront && cnicBack),
     4: Boolean(selfie),
-    5: passkeys.length > 0,
     6: overview.accountStatus === 'UNDER_REVIEW' || overview.accountStatus === 'VERIFIED',
   }
 
@@ -358,13 +290,15 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
               <ul className="mt-2 space-y-1 text-xs text-slate-700">
                 <li>CNIC format valid: {preCheck.cnicFormatValid ? 'Yes' : 'No'}</li>
                 <li>Age 18+ eligible: {preCheck.ageEligible ? 'Yes' : 'No'}</li>
-                <li>Required documents present: {preCheck.requiredDocumentsPresent ? 'Yes' : 'No'}</li>
+                <li>
+                  Required documents present: {preCheck.requiredDocumentsPresent ? 'Yes' : 'No'}
+                </li>
                 <li>Images decodable: {preCheck.imagesDecodable ? 'Yes' : 'No'}</li>
                 <li>Passkey registered: {preCheck.passkeyExists ? 'Yes' : 'No'}</li>
               </ul>
               <p className="mt-2 text-xs text-slate-500">
-                This simulated pre-check never grants automatic approval; an administrator reviews all
-                submissions.
+                This simulated pre-check never grants automatic approval; an administrator reviews
+                all submissions.
               </p>
             </div>
           ) : null}
@@ -383,7 +317,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {STEPS.map((item) => {
+        {STEPS.map((item, index) => {
           const active = step === item.id
           const done = stepDone[item.id]
           return (
@@ -402,7 +336,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
               )}
             >
               <div className="flex w-full items-center justify-between text-xs">
-                <span className="font-semibold text-slate-500">Step {item.id}</span>
+                <span className="font-semibold text-slate-500">Step {index + 1}</span>
                 {done ? (
                   <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                 ) : null}
@@ -413,33 +347,16 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
         })}
       </div>
 
-      {step === 1 ? (
+      {false ? (
         <Card>
           <CardHeader>
-            <CardTitle>Step 1: Email &amp; Phone Verification</CardTitle>
+            <CardTitle>Step 1: Phone Verification</CardTitle>
             <CardDescription>
-              Both contact channels must be verified before you can submit your identity application.
+              Verify your phone number before submitting your identity application.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-slate-200 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-900">Email verification</span>
-                  <Badge variant={overview.emailVerified ? 'success' : 'warning'}>
-                    {overview.emailVerified ? 'Verified' : 'Incomplete'}
-                  </Badge>
-                </div>
-                {!overview.emailVerified ? (
-                  <Link
-                    href="/auth/verify-email"
-                    className="mt-3 inline-flex h-8 items-center rounded-lg bg-[#0f4c81] px-3 text-xs font-medium text-white hover:bg-[#0c3d68]"
-                  >
-                    Verify Email
-                  </Link>
-                ) : null}
-              </div>
-
+            <div className="grid gap-3">
               <div className="rounded-lg border border-slate-200 p-4">
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-slate-900">Phone OTP (Simulated)</span>
@@ -468,7 +385,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
       {step === 2 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Step 2: Personal Information</CardTitle>
+            <CardTitle>Step 1: Personal Information</CardTitle>
             <CardDescription>
               Sensitive identity details are never exposed on public profiles or public APIs.
             </CardDescription>
@@ -556,7 +473,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
       {step === 3 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Step 3: CNIC Document Upload</CardTitle>
+            <CardTitle>Step 2: CNIC Document Upload</CardTitle>
             <CardDescription>
               Upload clear JPEG, PNG, or WebP images (max 5 MB each). EXIF/GPS metadata is stripped
               automatically on the server.
@@ -567,7 +484,10 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
               role="note"
               className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm font-medium text-amber-950"
             >
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+              <AlertTriangle
+                className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+                aria-hidden="true"
+              />
               <span>Prototype: Use mock/specimen documents, not real CNIC documents.</span>
             </div>
 
@@ -642,7 +562,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
       {step === 4 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Step 4: Selfie Capture</CardTitle>
+            <CardTitle>Step 3: Selfie Capture</CardTitle>
             <CardDescription>
               Capture a live photo using your camera, or use the fallback upload if no camera is
               available.
@@ -758,17 +678,17 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
               <Button
                 onClick={() => {
                   stopCamera()
-                  setStep(5)
+                  setStep(6)
                 }}
               >
-                Next: Device Passkey
+                Next: Review &amp; Submit
               </Button>
             </div>
           </CardContent>
         </Card>
       ) : null}
 
-      {step === 5 ? (
+      {false ? (
         <Card>
           <CardHeader>
             <CardTitle>Step 5: Passkey Registration (WebAuthn)</CardTitle>
@@ -782,7 +702,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
               <Fingerprint className="mt-0.5 h-5 w-5 shrink-0 text-[#0f4c81]" aria-hidden="true" />
               <p>
                 Your device confirms it&apos;s you with its own fingerprint, face, or PIN.
-                SecureMarket never receives your fingerprint.
+                SLX never receives your fingerprint.
               </p>
             </div>
 
@@ -791,8 +711,8 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
                 role="alert"
                 className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"
               >
-                This browser does not support WebAuthn passkeys. Try a modern Chrome, Firefox,
-                Edge, or Safari browser on localhost or HTTPS.
+                This browser does not support WebAuthn passkeys. Try a modern Chrome, Firefox, Edge,
+                or Safari browser on localhost or HTTPS.
               </div>
             ) : null}
 
@@ -856,7 +776,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
       {step === 6 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Step 6: Review &amp; Submit</CardTitle>
+            <CardTitle>Step 4: Review &amp; Submit</CardTitle>
             <CardDescription>
               Confirm all verification steps below. All checks are validated again on the server.
             </CardDescription>
@@ -874,20 +794,19 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
             <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4">
               <div className="flex items-center justify-between py-3">
                 <div>
-                  <p className="font-medium text-slate-900">1. Email &amp; Phone Verification</p>
+                  <p className="font-medium text-slate-900">1. Contact information</p>
                   <p className="text-xs text-slate-500">
-                    Email: {overview.emailVerified ? 'Verified' : 'Pending'} · Phone:{' '}
-                    {overview.phoneVerified ? 'Verified' : 'Pending'}
+                    Email: {overview.emailVerified ? 'On file' : 'Missing'} · Phone: on file
                   </p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => setStep(1)}>
-                  Edit
+                  View
                 </Button>
               </div>
 
               <div className="flex items-center justify-between py-3">
                 <div>
-                  <p className="font-medium text-slate-900">2. Personal Information</p>
+                  <p className="font-medium text-slate-900">1. Personal Information</p>
                   <p className="text-xs text-slate-500">
                     CNIC: {cnicNumber || 'Not entered'} · DOB: {dateOfBirth || 'Not entered'} ·{' '}
                     City: {city || 'Not entered'}
@@ -900,7 +819,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
 
               <div className="flex items-center justify-between py-3">
                 <div>
-                  <p className="font-medium text-slate-900">3. CNIC Specimen Documents</p>
+                  <p className="font-medium text-slate-900">2. CNIC Specimen Documents</p>
                   <p className="text-xs text-slate-500">
                     Front: {cnicFront ? 'Uploaded' : 'Missing'} · Back:{' '}
                     {cnicBack ? 'Uploaded' : 'Missing'}
@@ -913,7 +832,7 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
 
               <div className="flex items-center justify-between py-3">
                 <div>
-                  <p className="font-medium text-slate-900">4. Selfie Capture</p>
+                  <p className="font-medium text-slate-900">3. Selfie Capture</p>
                   <p className="text-xs text-slate-500">{selfie ? 'Captured' : 'Missing'}</p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => setStep(4)}>
@@ -921,23 +840,25 @@ export function VerificationWizard({ initialOverview }: { initialOverview: Verif
                 </Button>
               </div>
 
-              <div className="flex items-center justify-between py-3">
-                <div>
-                  <p className="font-medium text-slate-900">5. Device Passkey (WebAuthn)</p>
-                  <p className="text-xs text-slate-500">
-                    {passkeys.length > 0
-                      ? `${passkeys.length} passkey registered`
-                      : 'Not registered'}
-                  </p>
+              {false ? (
+                <div className="flex items-center justify-between py-3">
+                  <div>
+                    <p className="font-medium text-slate-900">5. Device Passkey (WebAuthn)</p>
+                    <p className="text-xs text-slate-500">
+                      {passkeys.length > 0
+                        ? `${passkeys.length} passkey registered`
+                        : 'Not registered'}
+                    </p>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => setStep(5)}>
+                    Edit
+                  </Button>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => setStep(5)}>
-                  Edit
-                </Button>
-              </div>
+              ) : null}
             </div>
 
             <div className="flex justify-between pt-2">
-              <Button variant="outline" onClick={() => setStep(5)}>
+              <Button variant="outline" onClick={() => setStep(4)}>
                 Back
               </Button>
               <Button onClick={handleSubmitApplication} loading={submitting}>

@@ -80,7 +80,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={toast.id}
             role="status"
             className={cn(
-              'pointer-events-auto flex items-start gap-3 rounded-xl border p-3.5 shadow-lg',
+              'pointer-events-auto motion-rise flex items-start gap-3 rounded-xl border p-3.5 shadow-lg dark:bg-slate-900',
               variantStyles[toast.variant],
             )}
           >

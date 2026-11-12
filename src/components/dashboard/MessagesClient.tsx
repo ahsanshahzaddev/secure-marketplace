@@ -648,8 +648,8 @@ export function MessagesClient({
 
                 {/* Required privacy notice */}
                 <div className="border-b border-amber-200/80 bg-amber-50/70 px-4 py-2 text-[11px] leading-relaxed text-amber-950">
-                  Reports can be reviewed by SecureMarket admins. Never share passwords or one-time
-                  codes. Arrange deals carefully; SecureMarket does not process payments.
+                  Reports can be reviewed by SLX admins. Never share passwords or one-time
+                  codes. Arrange deals carefully; SLX does not process payments.
                 </div>
 
                 {/* Messages stream */}

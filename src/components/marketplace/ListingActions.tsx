@@ -39,7 +39,7 @@ export function ListingActions({
           <div className="space-y-2 text-sm">
             <p className="font-medium text-slate-900">Sign in to connect with verified sellers</p>
             <p className="text-xs leading-relaxed text-slate-600">
-              SecureMarket requires identity-verified accounts before buyer inquiries are enabled.
+              SLX requires identity-verified accounts before buyer inquiries are enabled.
             </p>
             <Link
               href={`/auth/login?next=${nextUrl}`}
@@ -172,7 +172,7 @@ export function ListingActions({
       </div>
 
       <p className="text-[11px] leading-relaxed text-slate-500">
-        All messages stay inside SecureMarket so you never need to share private codes or emails.
+        All messages stay inside SLX so you never need to share private codes or emails.
       </p>
 
       <Dialog
@@ -181,7 +181,7 @@ export function ListingActions({
           if (!sending) setComposerOpen(false)
         }}
         title="Message verified seller"
-        description="Start a private conversation about this listing. SecureMarket does not process payments."
+        description="Start a private conversation about this listing. SLX does not process payments."
       >
         <form onSubmit={handleStartConversation} className="space-y-4">
           {error ? (

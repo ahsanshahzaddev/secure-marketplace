@@ -24,15 +24,15 @@ export async function generateMetadata({
   const { id } = await params
   const sellerId = parseSellerId(id)
   if (!sellerId) {
-    return { title: 'Profile Not Found | SecureMarket' }
+    return { title: 'Profile Not Found | SLX' }
   }
   const result = await getPublicSellerProfile(sellerId).catch(() => null)
   if (!result) {
-    return { title: 'Profile Not Found | SecureMarket' }
+    return { title: 'Profile Not Found | SLX' }
   }
   return {
-    title: `${result.profile.displayName} — Verified Seller | SecureMarket`,
-    description: `Public profile and active approved listings for verified SecureMarket seller ${result.profile.displayName}.`,
+    title: `${result.profile.displayName} — Verified Seller | SLX`,
+    description: `Public profile and active approved listings for verified SLX seller ${result.profile.displayName}.`,
   }
 }
 
@@ -120,7 +120,7 @@ export default async function PublicSellerProfilePage({
             <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950 sm:max-w-xs">
               <p className="font-semibold">What identity verification covers</p>
               <p className="mt-1 leading-relaxed text-emerald-900">
-                This user completed email, phone, CNIC, and selfie review by a SecureMarket
+                This user completed email, phone, CNIC, and selfie review by a SLX
                 administrator. Always inspect items in person before payment.
               </p>
             </div>

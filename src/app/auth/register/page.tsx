@@ -75,10 +75,10 @@ export default function RegisterPage() {
 
     notify({
       title: 'Account created',
-      description: 'Check your email (or /dev/outbox in development) to verify your address.',
+      description: 'Your account is ready. Complete identity verification to start selling.',
       variant: 'success',
     })
-    router.push(res.data?.redirectTo ?? '/auth/verify-email')
+    router.push(res.data?.redirectTo ?? '/dashboard/verification')
     router.refresh()
   }
 
@@ -86,7 +86,7 @@ export default function RegisterPage() {
     <div className="mx-auto max-w-lg px-4 py-10 sm:px-6">
       <Card>
         <CardHeader>
-          <CardTitle>Create your SecureMarket account</CardTitle>
+          <CardTitle>Create your SLX account</CardTitle>
           <CardDescription>
             New accounts start in <strong>PENDING</strong> status until email, phone, and identity
             verification are completed.
@@ -208,7 +208,7 @@ export default function RegisterPage() {
                 id="acceptTerms"
                 checked={acceptTerms}
                 onChange={(e) => setAcceptTerms(e.target.checked)}
-                label="I accept the SecureMarket Terms and Conditions and understand identity verification is required."
+                label="I accept the SLX Terms and Conditions and understand identity verification is required."
               />
               <FieldError message={fieldErrors.acceptTerms?.[0]} />
             </div>

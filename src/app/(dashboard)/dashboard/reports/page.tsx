@@ -44,7 +44,7 @@ export default async function DashboardReportsPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">My Reports</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Track the status of safety or policy reports you submitted to SecureMarket moderators.
+          Track the status of safety or policy reports you submitted to SLX moderators.
         </p>
       </div>
 

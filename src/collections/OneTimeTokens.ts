@@ -4,10 +4,7 @@ import { defaultDenyCollectionAccess } from './access'
 export const OneTimeTokens: CollectionConfig = {
   slug: 'one-time-tokens',
   access: defaultDenyCollectionAccess,
-  indexes: [
-    { fields: ['user', 'type'] },
-    { fields: ['expiresAt', 'usedAt'] },
-  ],
+  indexes: [{ fields: ['user', 'type'] }, { fields: ['expiresAt', 'usedAt'] }],
   fields: [
     {
       name: 'user',
@@ -22,7 +19,8 @@ export const OneTimeTokens: CollectionConfig = {
       required: true,
       index: true,
       options: [
-        { label: 'Email Verification', value: 'EMAIL_VERIFY' },
+        // Legacy records remain readable for migration/security fixtures only.
+        { label: 'Email Verification (Legacy)', value: 'EMAIL_VERIFY' },
         { label: 'Password Reset', value: 'PASSWORD_RESET' },
         { label: 'Phone OTP', value: 'PHONE_OTP' },
         { label: 'WebAuthn Challenge', value: 'WEBAUTHN_CHALLENGE' },

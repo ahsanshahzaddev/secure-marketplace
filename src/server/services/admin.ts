@@ -629,7 +629,7 @@ export async function reviewVerificationApplication(
 
       emailNotification = {
         to: userDoc.email,
-        subject: 'Your SecureMarket identity verification is approved',
+        subject: 'Your SLX identity verification is approved',
         text: `Hello ${userDoc.displayName},\n\nYour identity verification application (#${app.attemptNumber}) has been approved. Your account is now VERIFIED.`,
       }
       return
@@ -667,7 +667,7 @@ export async function reviewVerificationApplication(
 
       emailNotification = {
         to: userDoc.email,
-        subject: 'Update on your SecureMarket identity verification',
+        subject: 'Update on your SLX identity verification',
         text: `Hello ${userDoc.displayName},\n\nYour identity verification application (#${app.attemptNumber}) was rejected.\nReason: ${input.reason}\n\nYou may submit a new attempt from your dashboard.`,
       }
       return
@@ -706,7 +706,7 @@ export async function reviewVerificationApplication(
 
       emailNotification = {
         to: userDoc.email,
-        subject: 'Additional information requested for your SecureMarket verification',
+        subject: 'Additional information requested for your SLX verification',
         text: `Hello ${userDoc.displayName},\n\nAn administrator requested additional information for application #${app.attemptNumber}:\n${input.message}\n\nPlease update and resubmit from your dashboard.`,
       }
     }

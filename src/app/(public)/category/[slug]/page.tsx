@@ -26,11 +26,11 @@ export async function generateMetadata({
   const { slug } = await params
   const category = await getActiveCategoryBySlug(slug).catch(() => null)
   if (!category) {
-    return { title: 'Category Not Found | SecureMarket' }
+    return { title: 'Category Not Found | SLX' }
   }
   return {
-    title: `${category.name} — Verified Listings | SecureMarket`,
-    description: `Browse identity-verified and admin-reviewed listings in ${category.name} on SecureMarket.`,
+    title: `${category.name} — Verified Listings | SLX`,
+    description: `Browse identity-verified and admin-reviewed listings in ${category.name} on SLX.`,
   }
 }
 

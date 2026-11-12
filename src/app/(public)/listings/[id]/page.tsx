@@ -25,17 +25,17 @@ export async function generateMetadata({
   const detail = await getPublicListingDetail(id).catch(() => null)
   if (!detail) {
     return {
-      title: 'Listing Not Found | SecureMarket',
-      description: 'This listing is unavailable or no longer active on SecureMarket.',
+      title: 'Listing Not Found | SLX',
+      description: 'This listing is unavailable or no longer active on SLX.',
     }
   }
 
   const descriptionText = detail.listing.description.replace(/\s+/g, ' ').trim().slice(0, 155)
   return {
-    title: `${detail.listing.title} (${formatPkr(detail.listing.pricePkr)}) | SecureMarket`,
+    title: `${detail.listing.title} (${formatPkr(detail.listing.pricePkr)}) | SLX`,
     description:
       descriptionText ||
-      `Verified listing by ${detail.listing.seller.displayName} on SecureMarket.`,
+      `Verified listing by ${detail.listing.seller.displayName} on SLX.`,
   }
 }
 

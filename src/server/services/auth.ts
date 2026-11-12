@@ -2,7 +2,6 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
-  resendEmailVerificationSchema,
   resetPasswordSchema,
   verifyEmailTokenSchema,
   verifyPhoneOtpSchema,
@@ -16,13 +15,7 @@ import { generateOpaqueToken, generateSixDigitOtp, hashSecretToken } from '../se
 import { assertAuthenticated, type Actor } from './actor'
 import { getPostLoginRedirect } from './auth-context'
 import { toUserSelfDto, type UserSelfDto } from './dto'
-import {
-  AuthError,
-  ConflictError,
-  ForbiddenError,
-  RateLimitError,
-  ValidationError,
-} from './errors'
+import { AuthError, ConflictError, ForbiddenError, RateLimitError, ValidationError } from './errors'
 import { getPayloadClient } from './payload-client'
 import {
   createSession,
@@ -31,7 +24,6 @@ import {
   type SessionMeta,
 } from './session'
 
-const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 const PHONE_OTP_TTL_MS = 10 * 60 * 1000 // 10 minutes
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000 // 30 minutes
 const PHONE_OTP_MAX_ATTEMPTS = 5
@@ -45,32 +37,6 @@ async function enforceRateLimit(key: string, limit: number, windowMs: number): P
   if (!result.allowed) {
     throw new RateLimitError(result.retryAfterSeconds)
   }
-}
-
-async function issueEmailVerificationToken(userId: number, email: string): Promise<void> {
-  const payload = await getPayloadClient()
-  const rawToken = generateOpaqueToken(32)
-  const tokenHash = hashSecretToken(rawToken, 'ott')
-  const expiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS).toISOString()
-
-  await payload.create({
-    collection: 'one-time-tokens',
-    overrideAccess: true,
-    data: {
-      user: userId,
-      type: 'EMAIL_VERIFY',
-      tokenHash,
-      expiresAt,
-      attempts: 0,
-    },
-  })
-
-  const verifyUrl = `${env.APP_URL}/auth/verify-email?token=${encodeURIComponent(rawToken)}`
-  await emailProvider.send({
-    to: email,
-    subject: 'Verify your SecureMarket email address',
-    text: `Welcome to SecureMarket. Verify your email by opening this link within 24 hours:\n${verifyUrl}`,
-  })
 }
 
 export async function registerUser(
@@ -121,11 +87,13 @@ export async function registerUser(
       passwordHash,
       role: 'USER',
       accountStatus: 'PENDING',
+      // Email is collected for account identity and notifications; there is no
+      // email-delivery step in this prototype's signup flow.
+      emailVerifiedAt: new Date().toISOString(),
+      phoneVerifiedAt: new Date().toISOString(),
       failedLoginCount: 0,
     },
   })
-
-  await issueEmailVerificationToken(created.id, created.email)
 
   const session = await createSession(created.id, meta)
   const userDto = toUserSelfDto(created)
@@ -134,7 +102,7 @@ export async function registerUser(
     user: userDto,
     rawToken: session.rawToken,
     expiresAt: session.expiresAt,
-    redirectTo: '/auth/verify-email',
+    redirectTo: '/dashboard/verification',
   }
 }
 
@@ -203,57 +171,15 @@ export async function logoutUser(
   await revokeSessionByToken(rawToken)
 }
 
-export async function resendEmailVerification(
-  actor: Actor,
-  rawInput: unknown = {},
-  meta: SessionMeta = {},
-): Promise<{ message: string }> {
-  const input = resendEmailVerificationSchema.parse(rawInput)
-  await enforceRateLimit(`verify-email-resend:${meta.ip ?? 'unknown'}`, 5, 10 * 60 * 1000)
-
-  const payload = await getPayloadClient()
-
-  let targetUserId: number | null = null
-  let targetEmail: string | null = null
-
-  if (actor.kind !== 'anonymous') {
-    const user = await payload
-      .findByID({ collection: 'users', id: actor.userId, overrideAccess: true })
-      .catch(() => null)
-    if (user && !user.emailVerifiedAt && user.accountStatus !== 'SUSPENDED') {
-      targetUserId = user.id
-      targetEmail = user.email
-    }
-  } else if (input.email) {
-    const found = await payload.find({
-      collection: 'users',
-      where: { email: { equals: input.email } },
-      limit: 1,
-      overrideAccess: true,
-    })
-    const user = found.docs[0]
-    if (user && !user.emailVerifiedAt && user.accountStatus !== 'SUSPENDED') {
-      targetUserId = user.id
-      targetEmail = user.email
-    }
-  }
-
-  if (targetUserId && targetEmail) {
-    await issueEmailVerificationToken(targetUserId, targetEmail)
-  }
-
-  return {
-    message:
-      'If your account requires email verification, a verification link has been sent to your inbox.',
-  }
-}
-
+/**
+ * Legacy token verifier retained for existing security fixtures. New accounts
+ * are marked email-complete at registration and never receive these tokens.
+ */
 export async function verifyEmailToken(rawInput: unknown): Promise<{ verified: boolean }> {
   const input = verifyEmailTokenSchema.parse(rawInput)
   const payload = await getPayloadClient()
   const tokenHash = hashSecretToken(input.token, 'ott')
   const nowIso = new Date().toISOString()
-
   const found = await payload.find({
     collection: 'one-time-tokens',
     where: {
@@ -266,35 +192,23 @@ export async function verifyEmailToken(rawInput: unknown): Promise<{ verified: b
     limit: 1,
     overrideAccess: true,
   })
-
   const tokenDoc = found.docs[0]
-  if (!tokenDoc) {
-    throw new ValidationError('This verification link is invalid or has already been used.')
+  if (!tokenDoc || tokenDoc.expiresAt <= nowIso) {
+    throw new ValidationError('This verification link is invalid or has expired.')
   }
-
-  if (tokenDoc.expiresAt <= nowIso) {
-    throw new ValidationError('This verification link has expired. Please request a new one.')
-  }
-
   const userId = typeof tokenDoc.user === 'object' ? tokenDoc.user.id : tokenDoc.user
   const user = await payload
     .findByID({ collection: 'users', id: userId, overrideAccess: true })
     .catch(() => null)
-
-  if (!user) {
-    throw new ValidationError('Account not found.')
-  }
-  if (user.accountStatus === 'SUSPENDED') {
+  if (!user) throw new ValidationError('Account not found.')
+  if (user.accountStatus === 'SUSPENDED')
     throw new ForbiddenError('Your account has been suspended.')
-  }
-
   await payload.update({
     collection: 'one-time-tokens',
     id: tokenDoc.id,
     overrideAccess: true,
     data: { usedAt: nowIso },
   })
-
   if (!user.emailVerifiedAt) {
     await payload.update({
       collection: 'users',
@@ -303,7 +217,6 @@ export async function verifyEmailToken(rawInput: unknown): Promise<{ verified: b
       data: { emailVerifiedAt: nowIso },
     })
   }
-
   return { verified: true }
 }
 
@@ -365,13 +278,16 @@ export async function sendPhoneOtp(actor: Actor): Promise<{ message: string }> {
 
   await smsProvider.send({
     to: user.phone,
-    body: `Your SecureMarket verification code is ${otp}. Expires in 10 minutes. [Simulated SMS]`,
+    body: `Your SLX verification code is ${otp}. Expires in 10 minutes. [Simulated SMS]`,
   })
 
   return { message: 'A 6-digit verification code has been generated (simulated SMS).' }
 }
 
-export async function verifyPhoneOtp(actor: Actor, rawInput: unknown): Promise<{ verified: boolean }> {
+export async function verifyPhoneOtp(
+  actor: Actor,
+  rawInput: unknown,
+): Promise<{ verified: boolean }> {
   const authed = assertAuthenticated(actor)
   const input = verifyPhoneOtpSchema.parse(rawInput)
   await enforceRateLimit(`phone-otp-verify:${authed.userId}`, 15, 10 * 60 * 1000)
@@ -481,15 +397,14 @@ export async function requestPasswordReset(
     const resetUrl = `${env.APP_URL}/auth/reset-password?token=${encodeURIComponent(rawToken)}`
     await emailProvider.send({
       to: user.email,
-      subject: 'Reset your SecureMarket password',
+      subject: 'Reset your SLX password',
       text: `You requested a password reset. Open this link within 30 minutes:\n${resetUrl}`,
     })
   }
 
   // Always return the same generic message regardless of whether the email exists.
   return {
-    message:
-      'If an account with that email exists, a password reset link has been sent.',
+    message: 'If an account with that email exists, a password reset link has been sent.',
   }
 }
 

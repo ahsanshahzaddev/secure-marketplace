@@ -36,12 +36,9 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(128, 'Password is too long'),
 })
 
+// Retained for legacy security fixtures; signup no longer issues email tokens.
 export const verifyEmailTokenSchema = z.object({
   token: z.string().trim().min(16, 'Invalid verification token').max(256, 'Invalid verification token'),
-})
-
-export const resendEmailVerificationSchema = z.object({
-  email: emailSchema.optional(),
 })
 
 export const verifyPhoneOtpSchema = z.object({

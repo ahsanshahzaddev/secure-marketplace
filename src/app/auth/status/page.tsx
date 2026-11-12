@@ -1,6 +1,14 @@
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react'
-import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, StatusBadge } from '@/components/ui'
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  StatusBadge,
+} from '@/components/ui'
 import { getCurrentUserSelf } from '@/server/services'
 import { StatusActions } from './StatusActions'
 
@@ -64,7 +72,9 @@ export default async function AccountStatusPage({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>{user.displayName}</CardTitle>
-              <CardDescription>{user.email} · {user.phone}</CardDescription>
+              <CardDescription>
+                {user.email} · {user.phone}
+              </CardDescription>
             </div>
             <StatusBadge status={user.accountStatus} />
           </div>
@@ -73,21 +83,13 @@ export default async function AccountStatusPage({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-lg border border-slate-200 p-3.5">
               <div className="flex items-center justify-between">
-                <span className="font-medium text-slate-800">Email verification</span>
+                <span className="font-medium text-slate-800">Account email</span>
                 {user.emailVerified ? (
                   <Badge variant="success">Verified</Badge>
                 ) : (
                   <Badge variant="warning">Pending</Badge>
                 )}
               </div>
-              {!user.emailVerified ? (
-                <Link
-                  href="/auth/verify-email"
-                  className="mt-2 inline-block text-xs font-medium text-[#0f4c81] hover:underline"
-                >
-                  Complete email verification →
-                </Link>
-              ) : null}
             </div>
 
             <div className="rounded-lg border border-slate-200 p-3.5">
@@ -113,7 +115,10 @@ export default async function AccountStatusPage({
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-slate-700">
             {user.accountStatus === 'VERIFIED' ? (
               <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+                <CheckCircle2
+                  className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700"
+                  aria-hidden="true"
+                />
                 <div>
                   <p className="font-semibold text-slate-900">Your account is verified.</p>
                   <p className="mt-1 text-xs text-slate-600">

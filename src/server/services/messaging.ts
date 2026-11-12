@@ -284,7 +284,7 @@ function buildConversationSummaryDto(params: {
     },
     counterparty: {
       id: counterpartyUser?.id ?? 0,
-      displayName: counterpartyUser?.displayName ?? 'SecureMarket User',
+      displayName: counterpartyUser?.displayName ?? 'SLX User',
       isVerified: counterpartyUser?.accountStatus === 'VERIFIED',
       avatarFileId: getRelId(counterpartyUser?.avatar),
     },

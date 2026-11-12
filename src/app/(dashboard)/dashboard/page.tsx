@@ -19,21 +19,16 @@ export default async function DashboardOverviewPage() {
   ])
 
   const milestones = [
-    { label: 'Email address verified', done: overview.emailVerified, href: '/auth/verify-email' },
-    { label: 'Phone OTP verified (simulated)', done: overview.phoneVerified, href: '/auth/verify-phone' },
     {
       label: 'CNIC front & back uploaded',
-      done: Boolean(overview.activeFiles.cnicFront && overview.activeFiles.cnicBack) || overview.accountStatus === 'VERIFIED',
+      done:
+        Boolean(overview.activeFiles.cnicFront && overview.activeFiles.cnicBack) ||
+        overview.accountStatus === 'VERIFIED',
       href: '/dashboard/verification',
     },
     {
       label: 'Selfie captured',
       done: Boolean(overview.activeFiles.selfie) || overview.accountStatus === 'VERIFIED',
-      href: '/dashboard/verification',
-    },
-    {
-      label: 'Device passkey registered (WebAuthn)',
-      done: overview.passkeys.length > 0,
       href: '/dashboard/verification',
     },
     {
@@ -118,10 +113,16 @@ export default async function DashboardOverviewPage() {
           <CardContent>
             <ul className="divide-y divide-slate-100">
               {milestones.map((item) => (
-                <li key={item.label} className="flex items-center justify-between gap-3 py-3 text-sm">
+                <li
+                  key={item.label}
+                  className="flex items-center justify-between gap-3 py-3 text-sm"
+                >
                   <div className="flex items-center gap-2.5">
                     {item.done ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0 text-emerald-700"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <Circle className="h-4 w-4 shrink-0 text-slate-300" aria-hidden="true" />
                     )}

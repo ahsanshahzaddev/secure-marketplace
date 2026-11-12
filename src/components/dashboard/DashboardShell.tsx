@@ -29,13 +29,10 @@ export function computeVerificationProgress(overview: VerificationOverviewDto): 
   percent: number
 } {
   const checks = [
-    overview.emailVerified,
-    overview.phoneVerified,
     Boolean(overview.latestApplication?.cnicNumber) || overview.accountStatus === 'VERIFIED',
     Boolean(overview.activeFiles.cnicFront && overview.activeFiles.cnicBack) ||
       overview.accountStatus === 'VERIFIED',
     Boolean(overview.activeFiles.selfie) || overview.accountStatus === 'VERIFIED',
-    overview.passkeys.length > 0,
     overview.accountStatus === 'UNDER_REVIEW' || overview.accountStatus === 'VERIFIED',
   ]
   const completed = checks.filter(Boolean).length
@@ -55,10 +52,10 @@ export function DashboardShell({
   const { unreadCount } = useRealtimeMessages()
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
       <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-900/5">
             <p className="truncate text-sm font-semibold text-slate-900">{overview.displayName}</p>
             <p className="truncate text-xs text-slate-500">{overview.fullName}</p>
             <div className="mt-2.5">
@@ -84,7 +81,7 @@ export function DashboardShell({
 
           <nav
             aria-label="Dashboard navigation"
-            className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs lg:flex-col"
+            className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white p-2 shadow-sm shadow-slate-900/5 lg:flex-col"
           >
             {(() => {
               const items: Array<{

@@ -92,14 +92,14 @@ export function AdminReportActionsClient({ report }: { report: AdminReportDetail
     REMOVE_LISTING: {
       title: `Remove listing "${report.removableTargetListing?.title ?? ''}"?`,
       description:
-        'Delegates to SecureMarket listing removal: sets listing status to REMOVED, closes pending revisions, notifies the seller, and resolves this report.',
+        'Delegates to SLX listing removal: sets listing status to REMOVED, closes pending revisions, notifies the seller, and resolves this report.',
       confirmLabel: 'Remove listing & resolve',
       destructive: true,
     },
     SUSPEND_USER: {
       title: `Suspend user "${report.suspendableTargetUser?.displayName ?? ''}"?`,
       description:
-        'Delegates to SecureMarket account suspension: sets account to SUSPENDED, revokes all active sessions immediately, and resolves this report.',
+        'Delegates to SLX account suspension: sets account to SUSPENDED, revokes all active sessions immediately, and resolves this report.',
       confirmLabel: 'Suspend user & resolve',
       destructive: true,
     },

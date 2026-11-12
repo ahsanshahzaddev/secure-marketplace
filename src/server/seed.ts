@@ -17,13 +17,17 @@ const STARTER_CATEGORIES = [
 ] as const
 
 async function runSeed() {
-  const [{ env }, { hashPassword }, { getPayloadClient }, { emailSchema, phoneE164Schema, strongPasswordSchema }] =
-    await Promise.all([
-      import('./env'),
-      import('./security/argon2'),
-      import('./services/payload-client'),
-      import('../lib/validation/common'),
-    ])
+  const [
+    { env },
+    { hashPassword },
+    { getPayloadClient },
+    { emailSchema, phoneE164Schema, strongPasswordSchema },
+  ] = await Promise.all([
+    import('./env'),
+    import('./security/argon2'),
+    import('./services/payload-client'),
+    import('../lib/validation/common'),
+  ])
 
   const adminEmailParsed = emailSchema.safeParse(env.SEED_ADMIN_EMAIL)
   if (!adminEmailParsed.success) {
@@ -43,10 +47,12 @@ async function runSeed() {
 
   const adminPhoneParsed = phoneE164Schema.safeParse(env.SEED_ADMIN_PHONE ?? '')
   if (!adminPhoneParsed.success) {
-    throw new Error('SEED_ADMIN_PHONE must be set to a valid E.164 phone number (e.g. +923000000000).')
+    throw new Error(
+      'SEED_ADMIN_PHONE must be set to a valid E.164 phone number (e.g. +923000000000).',
+    )
   }
 
-  const fullName = (env.SEED_ADMIN_FULL_NAME || 'SecureMarket Admin').trim()
+  const fullName = (env.SEED_ADMIN_FULL_NAME || 'SLX Admin').trim()
   const payload = await getPayloadClient()
 
   // 1. Idempotent admin user creation
@@ -60,7 +66,28 @@ async function runSeed() {
   let adminId: number
   if (existingAdmins.docs.length > 0 && existingAdmins.docs[0]) {
     adminId = existingAdmins.docs[0].id
-    console.log(`[seed] Admin user already exists (id=${adminId}, email=${adminEmailParsed.data})`)
+    // The seed credentials are the local bootstrap contract. Keep an existing
+    // admin in sync so changing SEED_ADMIN_PASSWORD does not leave the UI with
+    // credentials that no longer match the database hash.
+    const existingAdmin = existingAdmins.docs[0]
+    const passwordHash = await hashPassword(adminPasswordRaw)
+    await payload.update({
+      collection: 'users',
+      id: adminId,
+      overrideAccess: true,
+      data: {
+        fullName,
+        displayName: fullName,
+        phone: adminPhoneParsed.data,
+        passwordHash,
+        role: 'ADMIN',
+        accountStatus: 'VERIFIED',
+        emailVerifiedAt: existingAdmin.emailVerifiedAt ?? new Date().toISOString(),
+        phoneVerifiedAt: existingAdmin.phoneVerifiedAt ?? new Date().toISOString(),
+        verifiedAt: existingAdmin.verifiedAt ?? new Date().toISOString(),
+      },
+    })
+    console.log(`[seed] Admin user synchronized (id=${adminId}, email=${adminEmailParsed.data})`)
   } else {
     const nowIso = new Date().toISOString()
     const passwordHash = await hashPassword(adminPasswordRaw)
@@ -92,10 +119,7 @@ async function runSeed() {
     const existing = await payload.find({
       collection: 'categories',
       where: {
-        or: [
-          { normalizedName: { equals: normalizedName } },
-          { slug: { equals: cat.slug } },
-        ],
+        or: [{ normalizedName: { equals: normalizedName } }, { slug: { equals: cat.slug } }],
       },
       limit: 1,
       overrideAccess: true,

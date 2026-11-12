@@ -25,9 +25,7 @@ export function VerificationStatusBanner({
               <p className="font-semibold">Your account is suspended.</p>
               <StatusBadge status="SUSPENDED" />
             </div>
-            {suspensionReason ? (
-              <p className="text-red-800">Reason: {suspensionReason}</p>
-            ) : null}
+            {suspensionReason ? <p className="text-red-800">Reason: {suspensionReason}</p> : null}
           </div>
         </div>
       </div>
@@ -46,7 +44,7 @@ export function VerificationStatusBanner({
                 <StatusBadge status="VERIFIED" />
               </div>
               <p className="mt-0.5 text-xs text-emerald-800">
-                You have full verified user access across SecureMarket.
+                You have full verified user access across SLX.
               </p>
             </div>
           </div>
@@ -70,9 +68,7 @@ export function VerificationStatusBanner({
                 <StatusBadge status="MORE_INFO_REQUIRED" />
               </div>
               {latestApplication?.infoRequestMessage ? (
-                <p className="text-amber-900">
-                  Admin note: {latestApplication.infoRequestMessage}
-                </p>
+                <p className="text-amber-900">Admin note: {latestApplication.infoRequestMessage}</p>
               ) : null}
             </div>
           </div>
@@ -104,9 +100,7 @@ export function VerificationStatusBanner({
                 <StatusBadge status="REJECTED" />
               </div>
               {latestApplication?.rejectionReason ? (
-                <p className="text-red-900">
-                  Reason: {latestApplication.rejectionReason}
-                </p>
+                <p className="text-red-900">Reason: {latestApplication.rejectionReason}</p>
               ) : null}
             </div>
           </div>
@@ -165,11 +159,13 @@ export function VerificationStatusBanner({
           <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
           <div>
             <div className="flex items-center gap-2">
-              <p className="font-semibold">Complete identity verification to unlock marketplace actions.</p>
+              <p className="font-semibold">
+                Complete identity verification to unlock marketplace actions.
+              </p>
               <Badge variant="warning">Pending</Badge>
             </div>
             <p className="mt-0.5 text-xs text-slate-600">
-              Verify your email, phone, CNIC specimen documents, selfie, and device passkey.
+              Complete your CNIC and selfie review to unlock verified marketplace features.
             </p>
           </div>
         </div>

@@ -8,9 +8,9 @@ import { listPublicListings } from '@/server/services'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Browse Verified Listings | SecureMarket',
+  title: 'Browse Verified Listings | SLX',
   description:
-    'Search and filter approved listings from identity-verified sellers across SecureMarket.',
+    'Search and filter approved listings from identity-verified sellers across SLX.',
 }
 
 function normalizeSearchParams(

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import { ArrowRight, CheckCircle2, Search, ShieldCheck, Tag } from 'lucide-react'
 import { ProductCard } from '@/components/marketplace/ProductCard'
 import { Card, EmptyState } from '@/components/ui'
@@ -10,84 +11,91 @@ export default async function MarketplaceHomePage() {
   const data = await getHomepageData()
 
   return (
-    <div className="mx-auto max-w-6xl space-y-12 px-4 py-8 sm:px-6 sm:py-10">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-10">
-        <div className="max-w-3xl space-y-5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            Two-Gate Trust Architecture
-          </span>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-            Every seller identity-verified. Every listing reviewed.
-          </h1>
-          <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-            SecureMarket verifies seller identity via CNIC and selfie checks before account
-            activation, and admins review every listing alongside ownership proof before it appears
-            here. Browse freely with no login required.
-          </p>
+    <div className="mx-auto max-w-7xl space-y-16 px-4 py-8 sm:px-6 sm:py-12">
+      <section className="motion-fade relative overflow-hidden rounded-[2rem] bg-[#eef0ff] shadow-sm dark:bg-slate-900">
+        <div className="grid min-h-[34rem] items-end lg:grid-cols-[0.85fr_1.15fr]">
+          <div className="relative z-10 p-7 sm:p-10 lg:p-14">
+            <p className="mb-5 text-xs font-bold uppercase tracking-[0.2em] text-indigo-700 dark:text-indigo-300">
+              Buy · Sell · Trade
+            </p>
+            <h1 className="max-w-xl text-4xl font-black tracking-[-0.055em] text-slate-950 sm:text-6xl dark:text-white">
+              Good finds start here.
+            </h1>
+            <p className="mt-5 max-w-lg text-base leading-7 text-slate-600 sm:text-lg dark:text-slate-300">
+              Find the things you need, pass on the things you do not, and make your next local deal
+              feel simple.
+            </p>
 
-          <form
-            action="/browse"
-            method="GET"
-            role="search"
-            aria-label="Search approved marketplace listings"
-            className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
-          >
-            <label htmlFor="hero-search-input" className="sr-only">
-              Search listings by product title
-            </label>
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <input
-                id="hero-search-input"
-                name="q"
-                type="search"
-                maxLength={120}
-                placeholder="Search laptops, smartphones, cameras, monitors..."
-                className="block h-11 w-full rounded-lg border border-slate-300 bg-white pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f4c81] focus:outline-none"
-              />
+            <form
+              action="/browse"
+              method="GET"
+              role="search"
+              aria-label="Search approved marketplace listings"
+              className="mt-8 flex max-w-2xl flex-col gap-2 sm:flex-row"
+            >
+              <label htmlFor="hero-search-input" className="sr-only">
+                Search listings by product title
+              </label>
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  id="hero-search-input"
+                  name="q"
+                  type="search"
+                  maxLength={120}
+                  placeholder="Search phones, furniture, fashion..."
+                  className="block h-12 w-full rounded-xl border border-slate-300 bg-slate-50 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 dark:border-slate-600 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-900"
+                />
+              </div>
+              <button
+                type="submit"
+                className="inline-flex h-12 shrink-0 items-center justify-center rounded-xl bg-blue-600 px-6 text-sm font-bold text-white hover:bg-blue-700"
+              >
+                Search
+              </button>
+            </form>
+
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />{' '}
+                {data.stats.verifiedActiveListings} active listings
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />{' '}
+                {data.stats.activeCategories} categories
+              </span>
+              <Link
+                href="/browse"
+                className="inline-flex items-center gap-1 font-bold text-blue-700 hover:underline dark:text-blue-300"
+              >
+                View all <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             </div>
-            <button
-              type="submit"
-              className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg bg-[#0f4c81] px-5 text-sm font-medium text-white hover:bg-[#0c3d68]"
-            >
-              Search listings
-            </button>
-          </form>
-
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
-              <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-              {data.stats.verifiedActiveListings} live verified{' '}
-              {data.stats.verifiedActiveListings === 1 ? 'listing' : 'listings'}
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
-              <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-              {data.stats.activeCategories} active{' '}
-              {data.stats.activeCategories === 1 ? 'category' : 'categories'}
-            </span>
-            <Link
-              href="/browse"
-              className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
-            >
-              Explore all listings
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+          </div>
+          <div className="relative min-h-[22rem] self-stretch overflow-hidden lg:min-h-full">
+            <Image
+              src="/hero.png"
+              alt="SLX marketplace on a phone with popular products"
+              fill
+              priority
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#eef0ff] via-transparent to-transparent lg:w-2/5" />
           </div>
         </div>
       </section>
 
-      <section aria-labelledby="categories-heading" className="space-y-4">
+      <section aria-labelledby="categories-heading" className="motion-rise space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 id="categories-heading" className="text-xl font-bold text-slate-900">
               Browse by category
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
-              Categories appear once at least one reviewed listing is available.
+              Explore what people are listing right now.
             </p>
           </div>
           <Link href="/browse" className="text-sm font-medium text-[#0f4c81] hover:underline">
@@ -122,15 +130,16 @@ export default async function MarketplaceHomePage() {
         )}
       </section>
 
-      <section aria-labelledby="recent-listings-heading" className="space-y-4">
+      <section
+        aria-labelledby="recent-listings-heading"
+        className="motion-rise space-y-4 [animation-delay:120ms]"
+      >
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 id="recent-listings-heading" className="text-xl font-bold text-slate-900">
               Recently added
             </h2>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Latest approved items from identity-verified sellers.
-            </p>
+            <p className="mt-0.5 text-sm text-slate-600">Fresh listings worth a look.</p>
           </div>
           <Link href="/browse" className="text-sm font-medium text-[#0f4c81] hover:underline">
             Browse all
@@ -160,29 +169,31 @@ export default async function MarketplaceHomePage() {
         )}
       </section>
 
-      <section aria-labelledby="trust-guide-heading" className="grid gap-4 md:grid-cols-3">
+      <section
+        aria-labelledby="trust-guide-heading"
+        className="motion-rise grid gap-4 [animation-delay:220ms] md:grid-cols-3"
+      >
         <h2 id="trust-guide-heading" className="sr-only">
-          How SecureMarket verification works
+          How SLX keeps the marketplace useful
         </h2>
         <Card className="space-y-2 p-5">
-          <h3 className="text-sm font-semibold text-slate-900">1. Identity-verified sellers</h3>
+          <h3 className="text-sm font-semibold text-slate-900">1. Clear listings</h3>
           <p className="text-xs leading-relaxed text-slate-600">
-            Sellers verify their email, phone, CNIC front & back, and a live selfie capture reviewed
-            by human administrators before listing privileges are unlocked.
+            See the important details up front, including photos, condition, price, and location.
           </p>
         </Card>
         <Card className="space-y-2 p-5">
-          <h3 className="text-sm font-semibold text-slate-900">2. Ownership-backed listings</h3>
+          <h3 className="text-sm font-semibold text-slate-900">2. Real conversations</h3>
           <p className="text-xs leading-relaxed text-slate-600">
-            Every product submission and material edit is checked with private invoices, warranty
-            cards, or ownership photos before going public.
+            Message sellers directly through the platform and ask the questions that matter before
+            you meet.
           </p>
         </Card>
         <Card className="space-y-2 p-5">
-          <h3 className="text-sm font-semibold text-slate-900">3. Safe in-person diligence</h3>
+          <h3 className="text-sm font-semibold text-slate-900">3. Your call</h3>
           <p className="text-xs leading-relaxed text-slate-600">
-            Verification confirms seller identity and submitted documentation—it does not replace
-            inspecting physical condition in person before exchanging payment.
+            Compare options, arrange a viewing, and decide what works for you before exchanging
+            anything.
           </p>
         </Card>
       </section>

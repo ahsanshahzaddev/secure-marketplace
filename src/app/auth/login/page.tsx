@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 import {
   Button,
@@ -61,11 +62,35 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
-      <Card>
+    <div className="mx-auto grid max-w-5xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_420px] lg:items-center lg:py-20">
+      <div className="hidden lg:block">
+        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" /> A more trustworthy way to resell
+        </div>
+        <h1 className="max-w-xl text-5xl font-black tracking-[-0.04em] text-slate-950">
+          Welcome back to a marketplace with standards.
+        </h1>
+        <p className="mt-5 max-w-lg text-base leading-7 text-slate-600">
+          Sign in to manage your listings, continue verification, or respond to conversations with
+          verified members.
+        </p>
+        <div className="mt-8 space-y-3 text-sm font-medium text-slate-700">
+          {[
+            'Identity-checked member accounts',
+            'Ownership evidence on every approved listing',
+            'Private buyer–seller conversations',
+          ].map((item) => (
+            <p key={item} className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              {item}
+            </p>
+          ))}
+        </div>
+      </div>
+      <Card className="overflow-hidden border-slate-200/80 shadow-xl shadow-slate-900/5">
         <CardHeader>
-          <CardTitle>Sign in to SecureMarket</CardTitle>
-          <CardDescription>Enter your email and password to continue.</CardDescription>
+          <CardTitle className="text-xl">Sign in</CardTitle>
+          <CardDescription>Access your SLX workspace.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -125,8 +150,12 @@ export default function LoginPage() {
 
             <p className="text-center text-sm text-slate-600">
               Need an account?{' '}
-              <Link href="/auth/register" className="font-medium text-[#0f4c81] hover:underline">
+              <Link
+                href="/auth/register"
+                className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+              >
                 Register
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </p>
           </form>

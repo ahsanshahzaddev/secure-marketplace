@@ -9,7 +9,7 @@ export default function PublicProfileNotFoundPage() {
       </div>
       <h1 className="text-2xl font-bold text-slate-900">Seller profile not found</h1>
       <p className="mt-2 text-sm text-slate-600">
-        Only active, identity-verified members have public profiles on SecureMarket.
+        Only active, identity-verified members have public profiles on SLX.
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <Link

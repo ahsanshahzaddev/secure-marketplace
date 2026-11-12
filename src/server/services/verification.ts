@@ -1,7 +1,4 @@
-import {
-  submitVerificationSchema,
-  type FileKind,
-} from '@/lib/validation/verification'
+import { submitVerificationSchema, type FileKind } from '@/lib/validation/verification'
 import type { StoredFile, VerificationApplication } from '@/payload-types'
 import { identityCheckProvider, type IdentityPreCheckResult } from '../providers/identity-check'
 import { defaultRateLimitStore } from '../security/rate-limit'
@@ -54,9 +51,7 @@ function toVerificationApplicationSelfDto(
   const decisions = Array.isArray(doc.decisions) ? doc.decisions : []
   const lastDecision = decisions[decisions.length - 1]
   const rejectionReason =
-    doc.status === 'REJECTED' && lastDecision?.decision === 'REJECTED'
-      ? lastDecision.reason
-      : null
+    doc.status === 'REJECTED' && lastDecision?.decision === 'REJECTED' ? lastDecision.reason : null
 
   return {
     id: doc.id,
@@ -152,7 +147,9 @@ async function assertOwnedActiveKycFile(
     throw new ValidationError(`File type mismatch for ${expectedKind}.`)
   }
   if (doc.supersededAt) {
-    throw new ValidationError(`This ${expectedKind} file has been superseded. Please upload a new file.`)
+    throw new ValidationError(
+      `This ${expectedKind} file has been superseded. Please upload a new file.`,
+    )
   }
   return doc
 }
@@ -192,25 +189,13 @@ export async function submitVerificationApplication(
   const activeApps = await payload.find({
     collection: 'verification-applications',
     where: {
-      and: [
-        { user: { equals: user.id } },
-        { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } },
-      ],
+      and: [{ user: { equals: user.id } }, { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } }],
     },
     limit: 1,
     overrideAccess: true,
   })
   if (activeApps.docs.length > 0) {
     throw new ConflictError('You already have an active identity verification application.')
-  }
-
-  if (!user.emailVerifiedAt || !user.phoneVerifiedAt) {
-    throw new ValidationError('Complete email and phone verification before submitting.')
-  }
-
-  const passkeys = await listUserPasskeys(authed)
-  if (passkeys.length === 0) {
-    throw new ValidationError('Register a device passkey before submitting your application.')
   }
 
   const [frontFile, backFile, selfieFile] = await Promise.all([
@@ -235,7 +220,7 @@ export async function submitVerificationApplication(
     fullName: user.fullName,
     requiredDocumentsPresent: true,
     imagesDecodable,
-    passkeyExists: passkeys.length > 0,
+    passkeyExists: false,
   })
 
   const previousApps = await payload.find({
@@ -289,9 +274,7 @@ export async function submitVerificationApplication(
     overrideAccess: true,
   })
 
-  const toSupersede = allUserKycFiles.docs
-    .filter((f) => !chosenIds.has(f.id))
-    .map((f) => f.id)
+  const toSupersede = allUserKycFiles.docs.filter((f) => !chosenIds.has(f.id)).map((f) => f.id)
   await markFilesSuperseded(toSupersede)
 
   await payload.update({

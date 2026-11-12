@@ -6,7 +6,7 @@ import {
   slugifyCategoryName,
 } from '../lib/validation/listings'
 import { hashPassword } from './security/argon2'
-import { processAndStorePrivateFile } from './storage/files'
+import { deletePrivateFileBytes, processAndStorePrivateFile } from './storage/files'
 
 export const DEMO_ACCOUNT_PASSWORD = 'DemoSellerPass!2026'
 
@@ -166,19 +166,6 @@ export async function seedDemoData(payload: Payload, adminId: number): Promise<v
       cnic: '99991-0000005-9',
       appStatus: 'APPROVED',
       avatarColor: '#0e7490',
-    },
-    {
-      key: 'seller6',
-      email: 'seller6@demo.securemarket.local',
-      fullName: 'Usman Farooq (Demo)',
-      displayName: 'Usman F.',
-      phone: '+923034445566',
-      city: 'Multan',
-      bio: 'University alum offering textbooks, monitors, and study desk electronics.',
-      accountStatus: 'VERIFIED',
-      cnic: '99991-0000006-1',
-      appStatus: 'APPROVED',
-      avatarColor: '#1d4ed8',
     },
     {
       key: 'pendingApplicant',
@@ -376,7 +363,111 @@ export async function seedDemoData(payload: Payload, adminId: number): Promise<v
     }
   }
 
-  // 3. Idempotent demo listings (~25 items across categories, moderation states & availability)
+  // 3. Reset the previous catalog before creating the smaller curated catalog.
+  // Demo records are intentionally disposable; keeping this reset here prevents
+  // old showcase products from accumulating across repeated local seed runs.
+  const previousListings = await payload.find({
+    collection: 'listings',
+    where: { title: { contains: 'Demo' } },
+    limit: 500,
+    overrideAccess: true,
+  })
+  for (const previousListing of previousListings.docs) {
+    const previousConversations = await payload.find({
+      collection: 'conversations',
+      where: { listing: { equals: previousListing.id } },
+      limit: 100,
+      overrideAccess: true,
+    })
+    for (const conversation of previousConversations.docs) {
+      const reports = await payload.find({
+        collection: 'reports',
+        where: { targetConversation: { equals: conversation.id } },
+        limit: 100,
+        overrideAccess: true,
+      })
+      for (const report of reports.docs) {
+        await payload.delete({ collection: 'reports', id: report.id, overrideAccess: true })
+      }
+      const messages = await payload.find({
+        collection: 'messages',
+        where: { conversation: { equals: conversation.id } },
+        limit: 500,
+        overrideAccess: true,
+      })
+      for (const message of messages.docs) {
+        await payload.delete({ collection: 'messages', id: message.id, overrideAccess: true })
+      }
+      await payload.delete({
+        collection: 'conversations',
+        id: conversation.id,
+        overrideAccess: true,
+      })
+    }
+
+    const listingFiles = await payload.find({
+      collection: 'stored-files',
+      where: { listing: { equals: previousListing.id } },
+      limit: 100,
+      overrideAccess: true,
+    })
+    for (const file of listingFiles.docs) {
+      await deletePrivateFileBytes(file.storageKey)
+      await payload.delete({ collection: 'stored-files', id: file.id, overrideAccess: true })
+    }
+
+    const revisions = await payload.find({
+      collection: 'listing-revisions',
+      where: { listing: { equals: previousListing.id } },
+      limit: 100,
+      overrideAccess: true,
+    })
+    for (const revision of revisions.docs) {
+      const revisionFiles = await payload.find({
+        collection: 'stored-files',
+        where: { revision: { equals: revision.id } },
+        limit: 100,
+        overrideAccess: true,
+      })
+      for (const file of revisionFiles.docs) {
+        await deletePrivateFileBytes(file.storageKey)
+        await payload.delete({ collection: 'stored-files', id: file.id, overrideAccess: true })
+      }
+      await payload.delete({
+        collection: 'listing-revisions',
+        id: revision.id,
+        overrideAccess: true,
+      })
+    }
+
+    const listingReports = await payload.find({
+      collection: 'reports',
+      where: { targetListing: { equals: previousListing.id } },
+      limit: 100,
+      overrideAccess: true,
+    })
+    for (const report of listingReports.docs) {
+      await payload.delete({ collection: 'reports', id: report.id, overrideAccess: true })
+    }
+    await payload.delete({ collection: 'listings', id: previousListing.id, overrideAccess: true })
+  }
+
+  // A small catalog gives the public marketplace focus while retaining enough
+  // lifecycle coverage for moderation, revisions, reporting, and messaging.
+  const curatedTitles = new Set([
+    'Sony WH-1000XM5 Wireless Headphones (Demo)',
+    'ThinkPad X1 Carbon Gen 11 Laptop (Demo)',
+    'Breville Bambino Plus Espresso Machine (Demo)',
+    'Keychron Q1 Pro QMK Wireless Keyboard (Demo)',
+    'Fujifilm X-T30 II Mirrorless Body (Demo)',
+    'PlayStation 5 Slim Disc Edition (Demo)',
+    'Seiko Presage Cocktail Time Watch (Demo)',
+    'Draft Mechanical Keyboard Listing (Demo)',
+    'Vintage Polaroid SX-70 Instant Camera (Removed Demo)',
+    'Casio G-Shock GA-B2100 Tough Solar Bluetooth (Demo)',
+  ])
+
+  // 3. Idempotent curated demo listings
   const demoSpecs: DemoListingSeedSpec[] = [
     // 15 APPROVED + ACTIVE public storefront listings
     {
@@ -544,8 +635,7 @@ export async function seedDemoData(payload: Payload, adminId: number): Promise<v
     {
       sellerKey: 'seller3',
       title: 'Casio G-Shock GA-B2100 Tough Solar Bluetooth (Demo)',
-      description:
-        'Stealth black octagonal bezel watch with solar charging and box tin.',
+      description: 'Stealth black octagonal bezel watch with solar charging and box tin.',
       price: 38000,
       condition: 'LIKE_NEW',
       categorySlug: 'watches-accessories',
@@ -556,8 +646,7 @@ export async function seedDemoData(payload: Payload, adminId: number): Promise<v
     {
       sellerKey: 'seller5',
       title: 'Coway AirMega 150 HEPA Air Purifier (Demo)',
-      description:
-        'Quiet bedroom air purifier with spare GreenHEPA filter pack sealed in box.',
+      description: 'Quiet bedroom air purifier with spare GreenHEPA filter pack sealed in box.',
       price: 59000,
       condition: 'NEW',
       categorySlug: 'home-appliances',
@@ -646,7 +735,8 @@ export async function seedDemoData(payload: Payload, adminId: number): Promise<v
       categorySlug: 'watches-accessories',
       status: 'REJECTED',
       availability: 'ACTIVE',
-      rejectionReason: 'Please upload a clearer specimen ownership photo showing the watch serial back.',
+      rejectionReason:
+        'Please upload a clearer specimen ownership photo showing the watch serial back.',
       color: '#7f1d1d',
     },
     // 1 DRAFT listing
@@ -688,11 +778,12 @@ export async function seedDemoData(payload: Payload, adminId: number): Promise<v
     },
   ]
 
+  const curatedSpecs = demoSpecs.filter((spec) => curatedTitles.has(spec.title))
   let createdCount = 0
   const listingByTitle = new Map<string, { id: number; sellerId: number; status: string }>()
 
-  for (let idx = 0; idx < demoSpecs.length; idx += 1) {
-    const spec = demoSpecs[idx]!
+  for (let idx = 0; idx < curatedSpecs.length; idx += 1) {
+    const spec = curatedSpecs[idx]!
     const sellerId = userIdByKey.get(spec.sellerKey)
     if (!sellerId) continue
 
@@ -1036,6 +1127,6 @@ export async function seedDemoData(payload: Payload, adminId: number): Promise<v
   }
 
   console.log(
-    `[seed:demo] Demo seed complete (${createdCount} new listings ensured; ${demoSpecs.length} total demo listings, ${demoUsers.length} demo accounts, ${conversationIds.length} conversations, ${reportSpecs.length} reports).`,
+    `[seed:demo] Demo seed complete (${createdCount} curated listings, ${demoUsers.length} demo accounts, ${conversationIds.length} conversations, ${reportSpecs.length} reports).`,
   )
 }

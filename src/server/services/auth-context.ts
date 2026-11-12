@@ -59,8 +59,6 @@ export function getPostLoginRedirect(user: {
     return '/admin'
   }
   if (user.accountStatus === 'PENDING') {
-    if (!user.emailVerified) return '/auth/verify-email'
-    if (!user.phoneVerified) return '/auth/verify-phone'
     return '/dashboard/verification'
   }
   if (

@@ -35,7 +35,7 @@ export function toWebAuthnCredentialDto(doc: WebauthnCredential): WebAuthnCreden
 export function getWebAuthnRpConfig() {
   const appUrl = new URL(env.APP_URL)
   return {
-    rpName: 'SecureMarket',
+    rpName: 'SLX',
     rpID: appUrl.hostname,
     expectedOrigin: appUrl.origin,
   }
