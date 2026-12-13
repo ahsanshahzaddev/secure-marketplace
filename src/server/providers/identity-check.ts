@@ -1,4 +1,5 @@
 import { isMinimumAge18 } from '@/lib/validation/verification'
+import type { FaceComparisonResult } from './gemini-face-comparison'
 
 export interface IdentityPreCheckInput {
   cnicNumber: string
@@ -21,6 +22,7 @@ export interface IdentityPreCheckResult {
   passkeyExists: boolean
   allChecksPassed: boolean
   notes: string[]
+  faceComparison?: FaceComparisonResult
 }
 
 export interface IdentityCheckProvider {

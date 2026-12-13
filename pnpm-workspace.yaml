@@ -3,6 +3,7 @@ allowBuilds:
   sharp: true
   '@node-rs/argon2': true
   '@libsql/client': true
+  protobufjs: false
 overrides:
   dompurify: '>=3.4.17'
 minimumReleaseAgeExclude:

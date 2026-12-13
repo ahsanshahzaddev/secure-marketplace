@@ -1,8 +1,14 @@
 import { submitVerificationSchema, type FileKind } from '@/lib/validation/verification'
 import type { StoredFile, VerificationApplication } from '@/payload-types'
+import {
+  compareFacesWithGemini,
+  makeUnavailableFaceComparisonResult,
+  type CompareFacesInput,
+  type FaceComparisonResult,
+} from '../providers/gemini-face-comparison'
 import { identityCheckProvider, type IdentityPreCheckResult } from '../providers/identity-check'
 import { defaultRateLimitStore } from '../security/rate-limit'
-import { canDecodeStoredImage } from '../storage/files'
+import { canDecodeStoredImage, readPrivateFileBytes } from '../storage/files'
 import { assertAuthenticated, type AccountStatus, type Actor } from './actor'
 import { ConflictError, ForbiddenError, RateLimitError, ValidationError } from './errors'
 import { markFilesSuperseded, toStoredFileDto, type StoredFileDto } from './files'
@@ -45,6 +51,15 @@ function getRelId(rel: number | { id: number } | null | undefined): number | nul
   return typeof rel === 'object' ? rel.id : rel
 }
 
+function stripInternalAiFromPreCheck(
+  raw: IdentityPreCheckResult | null | undefined,
+): Omit<IdentityPreCheckResult, 'faceComparison'> | null {
+  if (!raw) return null
+  const { faceComparison: _omitted, ...safePreCheck } = raw
+  void _omitted
+  return safePreCheck
+}
+
 function toVerificationApplicationSelfDto(
   doc: VerificationApplication,
 ): VerificationApplicationSelfDto {
@@ -63,7 +78,10 @@ function toVerificationApplicationSelfDto(
     city: doc.city ?? '',
     infoRequestMessage: doc.infoRequestMessage ?? null,
     rejectionReason,
-    preCheckResult: (doc.preCheckResult as IdentityPreCheckResult | null | undefined) ?? null,
+    // Do not expose internal AI face-comparison results to ordinary user-facing API responses.
+    preCheckResult: stripInternalAiFromPreCheck(
+      doc.preCheckResult as IdentityPreCheckResult | null | undefined,
+    ),
     submittedAt: doc.submittedAt,
   }
 }
@@ -154,9 +172,17 @@ async function assertOwnedActiveKycFile(
   return doc
 }
 
+export interface SubmitVerificationOptions {
+  /**
+   * Optional test hook for injecting a mocked face-comparison implementation.
+   */
+  compareFaces?: (input: CompareFacesInput) => Promise<FaceComparisonResult>
+}
+
 export async function submitVerificationApplication(
   actor: Actor,
   rawInput: unknown,
+  options: SubmitVerificationOptions = {},
 ): Promise<VerificationApplicationSelfDto> {
   const authed = assertAuthenticated(actor)
   const rate = await defaultRateLimitStore.consume(`verification-submit:${authed.userId}`, {
@@ -214,7 +240,7 @@ export async function submitVerificationApplication(
     throw new ValidationError('One or more uploaded verification images could not be decoded.')
   }
 
-  const preCheckResult = await identityCheckProvider.runPreCheck({
+  const basePreCheck = await identityCheckProvider.runPreCheck({
     cnicNumber: input.cnicNumber,
     dateOfBirth: input.dateOfBirth,
     fullName: user.fullName,
@@ -222,6 +248,36 @@ export async function submitVerificationApplication(
     imagesDecodable,
     passkeyExists: false,
   })
+
+  // Experimental Gemini AI face comparison: only send images when explicit consent is granted.
+  // Never block verification submission if Gemini is unavailable, times out, or errors.
+  let faceComparison: FaceComparisonResult
+  if (!input.aiFaceComparisonConsent) {
+    faceComparison = makeUnavailableFaceComparisonResult(
+      'AI comparison was not run because user consent was not provided.',
+    )
+  } else {
+    try {
+      const [cnicFrontBuffer, selfieBuffer] = await Promise.all([
+        readPrivateFileBytes(frontFile.storageKey),
+        readPrivateFileBytes(selfieFile.storageKey),
+      ])
+      const runComparison = options.compareFaces ?? compareFacesWithGemini
+      faceComparison = await runComparison({
+        cnicFrontBuffer,
+        cnicFrontMimeType: frontFile.mimeType,
+        selfieBuffer,
+        selfieMimeType: selfieFile.mimeType,
+      })
+    } catch {
+      faceComparison = makeUnavailableFaceComparisonResult('AI comparison could not be completed.')
+    }
+  }
+
+  const preCheckResult: IdentityPreCheckResult = {
+    ...basePreCheck,
+    faceComparison,
+  }
 
   const previousApps = await payload.find({
     collection: 'verification-applications',

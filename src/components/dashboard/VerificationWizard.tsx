@@ -21,6 +21,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   FieldError,
   Input,
   Label,
@@ -85,6 +86,7 @@ export function VerificationWizard({
   }
 
   // Step 4: Submit
+  const [aiFaceComparisonConsent, setAiFaceComparisonConsent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -235,6 +237,7 @@ export function VerificationWizard({
       cnicFrontFileId: cnicFront.id,
       cnicBackFileId: cnicBack.id,
       selfieFileId: selfie.id,
+      aiFaceComparisonConsent,
     })
     setSubmitting(false)
 
@@ -855,6 +858,21 @@ export function VerificationWizard({
                   </Button>
                 </div>
               ) : null}
+            </div>
+
+            <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <Checkbox
+                id="aiFaceComparisonConsent"
+                checked={aiFaceComparisonConsent}
+                onChange={(e) => setAiFaceComparisonConsent(e.target.checked)}
+                label="I consent to experimental AI-assisted face comparison (Google Gemini)"
+              />
+              <p className="pl-6 text-xs text-slate-600">
+                Optional: If checked, your uploaded CNIC front image and selfie are sent to the
+                Google Gemini API to generate a visual consistency note for the reviewing
+                administrator. Use only synthetic/specimen images in this prototype. An
+                administrator always makes the final decision.
+              </p>
             </div>
 
             <div className="flex justify-between pt-2">

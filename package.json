@@ -21,6 +21,7 @@
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap"
   },
   "dependencies": {
+    "@google/genai": "3.9.0",
     "@node-rs/argon2": "2.2.2",
     "@payloadcms/db-sqlite": "3.93.0",
     "@payloadcms/next": "3.93.0",

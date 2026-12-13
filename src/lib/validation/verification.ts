@@ -69,6 +69,7 @@ export const submitVerificationSchema = verificationPersonalInfoSchema.extend({
   cnicFrontFileId: positiveIntIdSchema,
   cnicBackFileId: positiveIntIdSchema,
   selfieFileId: positiveIntIdSchema,
+  aiFaceComparisonConsent: z.boolean().optional().default(false),
 })
 
 export const webauthnRegisterOptionsSchema = z.object({
