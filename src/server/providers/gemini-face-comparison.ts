@@ -1,8 +1,11 @@
 import { GoogleGenAI, Type } from '@google/genai'
 import { z } from 'zod'
 
-export const GEMINI_FACE_COMPARISON_MODEL = 'gemini-2.5-flash'
+export const GEMINI_FACE_COMPARISON_MODEL = 'gemini-3.5-flash-lite'
 const GEMINI_TIMEOUT_MS = 15_000
+
+export const AI_AUTO_REJECTION_REASON =
+  'Automatically rejected by AI face verification: Gemini detected a high-confidence mismatch between the submitted CNIC portrait and selfie.'
 
 export type FaceComparisonStatus =
   | 'POSSIBLE_MATCH'
@@ -19,6 +22,19 @@ export interface FaceComparisonResult {
   provider: 'gemini-experimental'
   model: string
   checkedAt: string
+  autoRejected?: boolean
+}
+
+/**
+ * Only a HIGH-confidence POSSIBLE_MISMATCH with explicit user consent triggers
+ * automatic rejection. POSSIBLE_MATCH never auto-approves.
+ */
+export function shouldAutoRejectFaceComparison(
+  result: Partial<FaceComparisonResult> | null | undefined,
+  consentGranted: boolean,
+): boolean {
+  if (!consentGranted || !result) return false
+  return result.status === 'POSSIBLE_MISMATCH' && result.confidence === 'HIGH'
 }
 
 export interface CompareFacesInput {
@@ -64,6 +80,89 @@ const FACE_COMPARISON_PROMPT = [
   '- If either image does not show a clearly visible human face, is blurry, occluded, or is a placeholder/specimen graphic without a face, return status "INCONCLUSIVE".',
   '- Keep the explanation short (1-2 neutral sentences) describing only visual consistency or image quality observations.',
 ].join('\n')
+
+function extractSafeApiErrorDetails(error: unknown): {
+  errorName: string
+  errorMessage: string
+  statusCode: number | string | null
+  apiDetails: string | null
+} {
+  if (!(error instanceof Error)) {
+    return {
+      errorName: 'UnknownError',
+      errorMessage: String(error).slice(0, 300),
+      statusCode: null,
+      apiDetails: null,
+    }
+  }
+
+  const errRecord = error as Error & {
+    status?: number | string
+    code?: number | string
+    errorDetails?: unknown
+  }
+
+  let statusCode: number | string | null = errRecord.status ?? errRecord.code ?? null
+  let apiDetails: string | null = null
+  const rawMessage = error.message || 'Unknown Gemini API error'
+
+  // @google/genai ApiError often embeds a JSON payload in error.message.
+  try {
+    const parsed = JSON.parse(rawMessage) as {
+      error?: { code?: number | string; status?: string; message?: string }
+    }
+    if (parsed?.error) {
+      statusCode = statusCode ?? parsed.error.code ?? null
+      const statusText = parsed.error.status ? `${parsed.error.status}: ` : ''
+      apiDetails = `${statusText}${parsed.error.message ?? ''}`.trim().slice(0, 400) || null
+    }
+  } catch {
+    if (errRecord.errorDetails !== undefined) {
+      apiDetails = String(errRecord.errorDetails).slice(0, 400)
+    }
+  }
+
+  return {
+    errorName: error.name || 'Error',
+    errorMessage: rawMessage.slice(0, 400),
+    statusCode,
+    apiDetails,
+  }
+}
+
+/**
+ * Logs safe server-side diagnostics for Gemini failures in development and production.
+ * Never logs API keys, image bytes, base64 payloads, or personal applicant information.
+ */
+function logGeminiDiagnostic(params: {
+  reason: string
+  apiKeyConfigured: boolean
+  model: string
+  error?: unknown
+  details?: string
+}): void {
+  if (process.env.NODE_ENV === 'test') {
+    return
+  }
+
+  const extracted = params.error ? extractSafeApiErrorDetails(params.error) : null
+  const payload = {
+    timestamp: new Date().toISOString(),
+    model: params.model,
+    apiKeyConfigured: params.apiKeyConfigured,
+    reason: params.reason,
+    errorName: extracted?.errorName ?? null,
+    errorMessage: extracted?.errorMessage ?? params.details ?? null,
+    statusCode: extracted?.statusCode ?? null,
+    apiDetails: extracted?.apiDetails ?? null,
+  }
+
+  if (process.env.NODE_ENV === 'development') {
+    console.error('[gemini-face-comparison] Request failed:', payload)
+  } else {
+    console.error('[gemini-face-comparison] Error:', JSON.stringify(payload))
+  }
+}
 
 export function makeUnavailableFaceComparisonResult(
   explanation = 'AI comparison could not be completed.',
@@ -166,7 +265,14 @@ export async function compareFacesWithGemini(
   options: CompareFacesOptions = {},
 ): Promise<FaceComparisonResult> {
   const apiKey = (options.apiKey ?? process.env.GEMINI_API_KEY ?? '').trim()
-  if (!options.generateText && !apiKey) {
+  const apiKeyConfigured = apiKey.length > 0
+  if (!options.generateText && !apiKeyConfigured) {
+    logGeminiDiagnostic({
+      reason: 'missing_api_key',
+      apiKeyConfigured: false,
+      model: GEMINI_FACE_COMPARISON_MODEL,
+      details: 'GEMINI_API_KEY is missing or empty in server environment.',
+    })
     return makeUnavailableFaceComparisonResult(
       'AI comparison is unavailable because GEMINI_API_KEY is not configured.',
     )
@@ -202,24 +308,47 @@ export async function compareFacesWithGemini(
       ? options.generateText(requestParams)
       : callGeminiSdk(apiKey, requestParams)
     rawText = await withTimeout(callPromise, options.timeoutMs ?? GEMINI_TIMEOUT_MS)
-  } catch {
-    // Do not log image buffers, CNIC details, or API credentials.
+  } catch (error) {
+    logGeminiDiagnostic({
+      reason: 'api_request_failed',
+      apiKeyConfigured,
+      model: GEMINI_FACE_COMPARISON_MODEL,
+      error,
+    })
     return makeUnavailableFaceComparisonResult('AI comparison could not be completed.')
   }
 
   if (!rawText || typeof rawText !== 'string') {
+    logGeminiDiagnostic({
+      reason: 'empty_response',
+      apiKeyConfigured,
+      model: GEMINI_FACE_COMPARISON_MODEL,
+      details: 'Gemini returned an empty response body.',
+    })
     return makeUnavailableFaceComparisonResult('AI comparison returned an empty response.')
   }
 
   let parsedJson: unknown
   try {
     parsedJson = JSON.parse(rawText)
-  } catch {
+  } catch (error) {
+    logGeminiDiagnostic({
+      reason: 'malformed_json',
+      apiKeyConfigured,
+      model: GEMINI_FACE_COMPARISON_MODEL,
+      error,
+    })
     return makeUnavailableFaceComparisonResult('AI comparison returned a malformed response.')
   }
 
   const validated = geminiStructuredResponseSchema.safeParse(parsedJson)
   if (!validated.success) {
+    logGeminiDiagnostic({
+      reason: 'invalid_schema',
+      apiKeyConfigured,
+      model: GEMINI_FACE_COMPARISON_MODEL,
+      details: validated.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+    })
     return makeUnavailableFaceComparisonResult('AI comparison returned an unexpected response.')
   }
 

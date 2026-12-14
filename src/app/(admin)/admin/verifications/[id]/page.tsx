@@ -78,8 +78,9 @@ export default async function AdminVerificationDetailPage({
             Submitted {new Date(detail.submittedAt).toLocaleString()}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={detail.status} />
+          {detail.isAutoRejected ? <Badge variant="danger">Auto-Rejected by AI</Badge> : null}
           <Link
             href={`/admin/users/${detail.applicant.userId}`}
             className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900 hover:bg-slate-50"
@@ -216,6 +217,21 @@ export default async function AdminVerificationDetailPage({
           </div>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
+          {detail.isAutoRejected ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-red-950"
+            >
+              <p className="text-xs font-semibold uppercase tracking-wide text-red-800">
+                Automatically Rejected by AI
+              </p>
+              <p className="mt-1 text-sm text-red-900">
+                {detail.decisions.find((d) => d.isAutomated)?.reason ??
+                  'Automatically rejected by AI face verification due to a high-confidence mismatch.'}
+              </p>
+            </div>
+          ) : null}
+
           {detail.preCheckResult?.faceComparison ? (
             <>
               <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-3">
@@ -274,7 +290,11 @@ export default async function AdminVerificationDetailPage({
         </CardContent>
       </Card>
 
-      <VerificationReviewActions applicationId={detail.id} status={detail.status} />
+      <VerificationReviewActions
+        applicationId={detail.id}
+        status={detail.status}
+        isAutoRejected={detail.isAutoRejected}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -289,7 +309,10 @@ export default async function AdminVerificationDetailPage({
                 {detail.decisions.map((d, idx) => (
                   <li key={idx} className="space-y-1 py-3">
                     <div className="flex items-center justify-between gap-2">
-                      <StatusBadge status={d.decision} />
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={d.decision} />
+                        {d.isAutomated ? <Badge variant="danger">Automated AI</Badge> : null}
+                      </div>
                       <span className="text-xs text-slate-500">
                         {new Date(d.decidedAt).toLocaleString()}
                       </span>

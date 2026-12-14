@@ -1,8 +1,10 @@
 import { submitVerificationSchema, type FileKind } from '@/lib/validation/verification'
 import type { StoredFile, VerificationApplication } from '@/payload-types'
 import {
+  AI_AUTO_REJECTION_REASON,
   compareFacesWithGemini,
   makeUnavailableFaceComparisonResult,
+  shouldAutoRejectFaceComparison,
   type CompareFacesInput,
   type FaceComparisonResult,
 } from '../providers/gemini-face-comparison'
@@ -269,14 +271,29 @@ export async function submitVerificationApplication(
         selfieBuffer,
         selfieMimeType: selfieFile.mimeType,
       })
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV !== 'test') {
+        console.error('[verification] AI face comparison step failed:', {
+          timestamp: new Date().toISOString(),
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+          errorMessage: error instanceof Error ? error.message.slice(0, 300) : String(error),
+        })
+      }
       faceComparison = makeUnavailableFaceComparisonResult('AI comparison could not be completed.')
     }
   }
 
+  const autoRejected = shouldAutoRejectFaceComparison(
+    faceComparison,
+    input.aiFaceComparisonConsent === true,
+  )
+
   const preCheckResult: IdentityPreCheckResult = {
     ...basePreCheck,
-    faceComparison,
+    faceComparison: {
+      ...faceComparison,
+      autoRejected,
+    },
   }
 
   const previousApps = await payload.find({
@@ -294,7 +311,7 @@ export async function submitVerificationApplication(
     overrideAccess: true,
     data: {
       user: user.id,
-      status: 'SUBMITTED',
+      status: autoRejected ? 'REJECTED' : 'SUBMITTED',
       cnicNumber: input.cnicNumber,
       dateOfBirth: input.dateOfBirth,
       address: input.address,
@@ -302,6 +319,16 @@ export async function submitVerificationApplication(
       preCheckResult: preCheckResult as unknown as Record<string, unknown>,
       submittedAt: nowIso,
       attemptNumber,
+      decisions: autoRejected
+        ? [
+            {
+              decision: 'REJECTED',
+              reason: AI_AUTO_REJECTION_REASON,
+              decidedBy: user.id,
+              decidedAt: nowIso,
+            },
+          ]
+        : undefined,
     },
   })
 
@@ -338,7 +365,7 @@ export async function submitVerificationApplication(
     id: user.id,
     overrideAccess: true,
     data: {
-      accountStatus: 'UNDER_REVIEW',
+      accountStatus: autoRejected ? 'REJECTED' : 'UNDER_REVIEW',
       city: input.city,
     },
   })

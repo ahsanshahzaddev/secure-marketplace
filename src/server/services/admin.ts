@@ -7,6 +7,7 @@ import {
 } from '@/lib/validation/admin'
 import type { User, VerificationApplication } from '@/payload-types'
 import { emailProvider } from '../providers/email'
+import { AI_AUTO_REJECTION_REASON } from '../providers/gemini-face-comparison'
 import type { IdentityPreCheckResult } from '../providers/identity-check'
 import { defaultRateLimitStore } from '../security/rate-limit'
 import { assertAdmin, type AccountStatus, type Actor, type UserRole } from './actor'
@@ -54,11 +55,13 @@ export interface AdminVerificationDecisionDto {
   decidedById: number
   decidedByLabel: string
   decidedAt: string
+  isAutomated: boolean
 }
 
 export interface AdminVerificationDetailDto {
   id: number
   status: VerificationApplication['status']
+  isAutoRejected: boolean
   attemptNumber: number
   submittedAt: string
   infoRequestMessage: string | null
@@ -140,18 +143,40 @@ function getRelId(rel: number | { id: number } | null | undefined): number | nul
   return typeof rel === 'object' ? rel.id : rel
 }
 
+function isApplicationAutoRejected(doc: VerificationApplication): boolean {
+  if (doc.status !== 'REJECTED') return false
+  const preCheck = doc.preCheckResult as IdentityPreCheckResult | null | undefined
+  if (preCheck?.faceComparison?.autoRejected === true) {
+    return true
+  }
+  const decisions = Array.isArray(doc.decisions) ? doc.decisions : []
+  return decisions.some((d) => d.decision === 'REJECTED' && d.reason === AI_AUTO_REJECTION_REASON)
+}
+
 function mapDecisions(doc: VerificationApplication): AdminVerificationDecisionDto[] {
   const raw = Array.isArray(doc.decisions) ? doc.decisions : []
+  const applicantUserId = getRelId(doc.user)
+  const autoRejectedFlag = isApplicationAutoRejected(doc)
+
   return raw.map((d) => {
     const deciderObj = typeof d.decidedBy === 'object' && d.decidedBy !== null ? d.decidedBy : null
     const decidedById = deciderObj ? deciderObj.id : Number(d.decidedBy)
-    const decidedByLabel = deciderObj ? `${deciderObj.displayName} (${deciderObj.email})` : `Admin #${decidedById}`
+    const isAutomated =
+      d.decision === 'REJECTED' &&
+      (d.reason === AI_AUTO_REJECTION_REASON ||
+        (autoRejectedFlag && applicantUserId !== null && decidedById === applicantUserId))
+    const decidedByLabel = isAutomated
+      ? 'Automated AI Verification (Gemini)'
+      : deciderObj
+        ? `${deciderObj.displayName} (${deciderObj.email})`
+        : `Admin #${decidedById}`
     return {
       decision: d.decision,
       reason: d.reason,
       decidedById,
       decidedByLabel,
       decidedAt: d.decidedAt,
+      isAutomated,
     }
   })
 }
@@ -469,6 +494,7 @@ export async function getVerificationApplicationDetail(
   return {
     id: app.id,
     status: app.status,
+    isAutoRejected: isApplicationAutoRejected(app),
     attemptNumber: app.attemptNumber,
     submittedAt: app.submittedAt,
     infoRequestMessage: app.infoRequestMessage ?? null,

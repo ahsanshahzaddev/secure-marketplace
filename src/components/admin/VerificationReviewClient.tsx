@@ -104,9 +104,11 @@ export function DocumentPreviewGrid({
 export function VerificationReviewActions({
   applicationId,
   status,
+  isAutoRejected = false,
 }: {
   applicationId: number
   status: AdminVerificationDetailDto['status']
+  isAutoRejected?: boolean
 }) {
   const router = useRouter()
   const { notify } = useToast()
@@ -155,12 +157,15 @@ export function VerificationReviewActions({
 
   if (isTerminal) {
     return (
-      <Card>
+      <Card className={isAutoRejected ? 'border-red-200 bg-red-50/40' : undefined}>
         <CardHeader>
-          <CardTitle>Final Decision Recorded</CardTitle>
+          <CardTitle>
+            {isAutoRejected ? 'Automatically Rejected by AI' : 'Final Decision Recorded'}
+          </CardTitle>
           <CardDescription>
-            This application is in terminal status ({status}) and cannot be modified. Rejected or
-            MORE_INFO_REQUIRED users submit a new attempt to reapply.
+            {isAutoRejected
+              ? 'This application was automatically rejected by Gemini AI face comparison due to a high-confidence mismatch. It is closed in terminal status (REJECTED); the user may submit a new attempt with clearer images.'
+              : `This application is in terminal status (${status}) and cannot be modified. Rejected or MORE_INFO_REQUIRED users submit a new attempt to reapply.`}
           </CardDescription>
         </CardHeader>
       </Card>

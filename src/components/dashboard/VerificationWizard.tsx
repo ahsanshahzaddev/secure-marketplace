@@ -229,7 +229,9 @@ export function VerificationWizard({
       return
     }
     setSubmitting(true)
-    const res = await postJson('/api/verification/submit', {
+    const res = await postJson<{
+      application?: { status?: string; rejectionReason?: string | null }
+    }>('/api/verification/submit', {
       cnicNumber,
       dateOfBirth,
       address,
@@ -246,11 +248,21 @@ export function VerificationWizard({
       return
     }
 
-    notify({
-      title: 'Application submitted',
-      description: 'Your verification application is now awaiting admin review.',
-      variant: 'success',
-    })
+    if (res.data?.application?.status === 'REJECTED') {
+      notify({
+        title: 'Application automatically rejected',
+        description:
+          res.data.application.rejectionReason ??
+          'AI verification detected a mismatch between your CNIC portrait and selfie. Please review and resubmit.',
+        variant: 'error',
+      })
+    } else {
+      notify({
+        title: 'Application submitted',
+        description: 'Your verification application is now awaiting admin review.',
+        variant: 'success',
+      })
+    }
     router.refresh()
   }
 
