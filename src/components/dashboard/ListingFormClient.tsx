@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowDown, ArrowUp, FileText, Info, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, FileText, Info, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -28,6 +28,7 @@ import {
   type ListingAvailability,
   type ListingCondition,
 } from '@/lib/validation/listings'
+import type { GeneratedListingDraft } from '@/server/providers/gemini-listing-generator'
 import type { CategoryDto } from '@/server/services/dto'
 import type { StoredFileDto } from '@/server/services/files'
 import type { SellerListingDto } from '@/server/services/listings'
@@ -98,6 +99,16 @@ export function ListingFormClient({
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
 
+  // AI Listing Generator state (draft-only; never auto-saves or auto-submits)
+  const [selectedAiPhotoIds, setSelectedAiPhotoIds] = useState<number[]>(() =>
+    (materialSource?.photos ?? []).slice(0, 3).map((p) => p.id),
+  )
+  const [generatingAi, setGeneratingAi] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
+  const [aiGenerated, setAiGenerated] = useState(false)
+  const [aiHighlights, setAiHighlights] = useState<string[]>([])
+  const [pendingAiDraft, setPendingAiDraft] = useState<GeneratedListingDraft | null>(null)
+
   async function uploadAsset(kind: FileKind, file: File): Promise<StoredFileDto | null> {
     const fd = new FormData()
     fd.append('kind', kind)
@@ -130,8 +141,100 @@ export function ListingFormClient({
     setUploadingPhoto(false)
     if (uploaded.length > 0) {
       setPhotos((prev) => [...prev, ...uploaded].slice(0, 8))
+      setSelectedAiPhotoIds((prev) => {
+        const next = [...prev]
+        for (const item of uploaded) {
+          if (next.length >= 3) break
+          if (!next.includes(item.id)) next.push(item.id)
+        }
+        return next
+      })
       notify({ title: 'Photograph uploaded', variant: 'success' })
     }
+  }
+
+  function toggleAiPhotoSelection(photoId: number) {
+    setAiError(null)
+    setSelectedAiPhotoIds((prev) => {
+      if (prev.includes(photoId)) {
+        return prev.filter((id) => id !== photoId)
+      }
+      if (prev.length >= 3) {
+        setAiError('You can select up to 3 photos for AI analysis.')
+        return prev
+      }
+      return [...prev, photoId]
+    })
+  }
+
+  function applyGeneratedDraft(draft: GeneratedListingDraft) {
+    setTitle(draft.title)
+    setDescription(draft.description)
+    if (
+      draft.suggestedCategoryId !== null &&
+      categories.some((c) => c.id === draft.suggestedCategoryId)
+    ) {
+      setCategoryId(draft.suggestedCategoryId)
+    }
+    if (
+      !isApprovedMode &&
+      draft.suggestedCondition !== null &&
+      LISTING_CONDITIONS.includes(draft.suggestedCondition)
+    ) {
+      setCondition(draft.suggestedCondition)
+    }
+    setAiHighlights(draft.highlights)
+    setAiGenerated(true)
+    setPendingAiDraft(null)
+    notify({
+      title: 'Listing draft generated',
+      description: 'Review and edit the AI-generated fields before saving or submitting.',
+      variant: 'success',
+    })
+  }
+
+  async function handleGenerateWithAi() {
+    setAiError(null)
+    const validSelected = selectedAiPhotoIds
+      .filter((id) => photos.some((p) => p.id === id))
+      .slice(0, 3)
+
+    if (validSelected.length === 0) {
+      setAiError('Upload and select at least 1 product photo (up to 3) before generating.')
+      return
+    }
+
+    setGeneratingAi(true)
+    const res = await postJson<{ generated?: GeneratedListingDraft }>(
+      '/api/listings/ai-generate',
+      { photoIds: validSelected },
+    )
+    setGeneratingAi(false)
+
+    if (!res.ok || !res.data?.generated) {
+      setAiError(res.message ?? 'AI listing generation failed. Please try again.')
+      return
+    }
+
+    const hasExistingManualContent =
+      title.trim().length > 0 || description.trim().length > 0
+
+    if (hasExistingManualContent) {
+      setPendingAiDraft(res.data.generated)
+    } else {
+      applyGeneratedDraft(res.data.generated)
+    }
+  }
+
+  function handleAppendHighlightsToDescription() {
+    const clean = aiHighlights.map((h) => h.trim()).filter(Boolean)
+    if (clean.length === 0) return
+    const block = `Key highlights:\n${clean.map((h) => `- ${h}`).join('\n')}`
+    setDescription((prev) => {
+      const trimmed = prev.trim()
+      return trimmed ? `${trimmed}\n\n${block}` : block
+    })
+    notify({ title: 'Highlights added to description', variant: 'info' })
   }
 
   async function handleEvidenceUpload(files: FileList | null) {
@@ -474,16 +577,26 @@ export function ListingFormClient({
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            {isApprovedMode
-              ? 'Material Changes (Reviewed via Revision)'
-              : initialListing
-                ? 'Edit Listing'
-                : 'Listing Details'}
-          </CardTitle>
-          <CardDescription>
-            Plain text only; HTML or Markdown is not rendered.
-          </CardDescription>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>
+                {isApprovedMode
+                  ? 'Material Changes (Reviewed via Revision)'
+                  : initialListing
+                    ? 'Edit Listing'
+                    : 'Listing Details'}
+              </CardTitle>
+              <CardDescription>
+                Plain text only; HTML or Markdown is not rendered.
+              </CardDescription>
+            </div>
+            {aiGenerated ? (
+              <Badge variant="info" className="inline-flex items-center gap-1">
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                AI-generated draft — review before saving
+              </Badge>
+            ) : null}
+          </div>
         </CardHeader>
         <CardContent className="space-y-6">
           {formError ? (
@@ -525,6 +638,62 @@ export function ListingFormClient({
             />
             <FieldError message={fieldErrors.description?.[0]} />
           </div>
+
+          {aiHighlights.length > 0 ? (
+            <div className="space-y-2.5 rounded-xl border border-sky-200 bg-sky-50/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-950">
+                  <Sparkles className="h-3.5 w-3.5 text-[#0f4c81]" aria-hidden="true" />
+                  AI-Suggested Key Highlights (Editable Reference)
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleAppendHighlightsToDescription}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add to Description
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setAiHighlights([])}
+                    aria-label="Dismiss AI highlights"
+                    className="rounded p-1 text-slate-500 hover:bg-sky-100 hover:text-slate-800 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                {aiHighlights.map((highlight, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    <Input
+                      value={highlight}
+                      aria-label={`Highlight ${index + 1}`}
+                      onChange={(e) =>
+                        setAiHighlights((prev) =>
+                          prev.map((item, i) => (i === index ? e.target.value : item)),
+                        )
+                      }
+                      className="h-8 bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAiHighlights((prev) => prev.filter((_, i) => i !== index))
+                      }
+                      aria-label={`Remove highlight ${index + 1}`}
+                      className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {!isApprovedMode ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -634,9 +803,10 @@ export function ListingFormClient({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
                             setPhotos((prev) => prev.filter((item) => item.id !== photo.id))
-                          }
+                            setSelectedAiPhotoIds((prev) => prev.filter((id) => id !== photo.id))
+                          }}
                           aria-label="Remove photo"
                           className="rounded p-1 text-red-700 hover:bg-red-100 cursor-pointer"
                         >
@@ -650,10 +820,57 @@ export function ListingFormClient({
                       alt={photo.originalName}
                       className="h-32 w-full rounded-lg border border-slate-200 bg-white object-cover"
                     />
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={selectedAiPhotoIds.includes(photo.id)}
+                        onChange={() => toggleAiPhotoSelection(photo.id)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 accent-[#0f4c81]"
+                      />
+                      <span>Use for AI analysis</span>
+                    </label>
                   </div>
                 ))}
               </div>
             ) : null}
+
+            <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                    <Sparkles className="h-4 w-4 text-[#0f4c81]" aria-hidden="true" />
+                    Create your listing with AI
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Upload product photos and let AI help you write your listing. Select 1–3 photos
+                    above ({selectedAiPhotoIds.filter((id) => photos.some((p) => p.id === id)).length}{' '}
+                    selected).
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  loading={generatingAi}
+                  disabled={
+                    photos.length === 0 ||
+                    selectedAiPhotoIds.filter((id) => photos.some((p) => p.id === id)).length === 0
+                  }
+                  onClick={handleGenerateWithAi}
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  {aiGenerated ? 'Regenerate with AI' : 'Generate with AI'}
+                </Button>
+              </div>
+              {aiError ? (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+                >
+                  {aiError}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="space-y-4 border-t border-slate-100 pt-5">
@@ -802,6 +1019,17 @@ export function ListingFormClient({
         confirmLabel="Withdraw Revision"
         destructive
         loading={withdrawingRev}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingAiDraft)}
+        onClose={() => setPendingAiDraft(null)}
+        onConfirm={() => {
+          if (pendingAiDraft) applyGeneratedDraft(pendingAiDraft)
+        }}
+        title="Replace existing listing details?"
+        description="Your form already contains a title or description. Replacing them will overwrite those fields with the AI-generated draft (nothing is saved until you click Save Draft or Submit)."
+        confirmLabel="Replace Fields"
       />
     </div>
   )

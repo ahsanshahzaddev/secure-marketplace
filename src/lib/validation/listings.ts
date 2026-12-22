@@ -74,6 +74,14 @@ export const createCategorySchema = z.object({
   name: categoryNameSchema,
 })
 
+export const aiGenerateListingSchema = z.object({
+  photoIds: z
+    .array(positiveIntIdSchema)
+    .min(1, 'Select at least 1 uploaded product photo for AI analysis')
+    .max(3, 'Select at most 3 uploaded product photos for AI analysis')
+    .refine((ids) => new Set(ids).size === ids.length, 'Duplicate photo IDs are not allowed'),
+})
+
 const plainTextNoControl = (label: string, min: number, max: number) =>
   z
     .string()

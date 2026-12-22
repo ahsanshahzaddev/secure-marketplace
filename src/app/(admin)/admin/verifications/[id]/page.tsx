@@ -138,9 +138,9 @@ export default async function AdminVerificationDetailPage({
 
         <Card>
           <CardHeader>
-            <CardTitle>Verification Signals &amp; Simulated Pre-Check</CardTitle>
+            <CardTitle>Account Verification Signals</CardTitle>
             <CardDescription>
-              Automated pre-check is simulated and is not proof of identity.
+              Contact verification and registered security credentials on file.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
@@ -165,26 +165,6 @@ export default async function AdminVerificationDetailPage({
                       {pk.deviceLabel} — registered {new Date(pk.createdAt).toLocaleString()}
                     </li>
                   ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {detail.preCheckResult ? (
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-slate-900">
-                    Automated pre-check (simulated)
-                  </p>
-                  <Badge variant={detail.preCheckResult.allChecksPassed ? 'info' : 'warning'}>
-                    {detail.preCheckResult.allChecksPassed ? 'Passed (Simulated)' : 'Flagged (Simulated)'}
-                  </Badge>
-                </div>
-                <ul className="mt-2 space-y-1 text-xs text-slate-700">
-                  <li>CNIC format valid: {detail.preCheckResult.cnicFormatValid ? 'Yes' : 'No'}</li>
-                  <li>Age 18+ eligible: {detail.preCheckResult.ageEligible ? 'Yes' : 'No'}</li>
-                  <li>Documents present: {detail.preCheckResult.requiredDocumentsPresent ? 'Yes' : 'No'}</li>
-                  <li>Images decodable: {detail.preCheckResult.imagesDecodable ? 'Yes' : 'No'}</li>
-                  <li>Passkey exists: {detail.preCheckResult.passkeyExists ? 'Yes' : 'No'}</li>
                 </ul>
               </div>
             ) : null}

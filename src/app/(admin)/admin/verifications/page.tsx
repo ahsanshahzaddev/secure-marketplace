@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { FileCheck2 } from 'lucide-react'
 import { AdminPaginationLinks } from '@/components/admin/AdminPaginationLinks'
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -85,7 +84,6 @@ export default async function AdminVerificationsPage({
                   <th className="px-4 py-3">Email</th>
                   <th className="px-4 py-3">Submitted</th>
                   <th className="px-4 py-3">Attempt</th>
-                  <th className="px-4 py-3">Pre-Check (Simulated)</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Action</th>
                 </tr>
@@ -102,15 +100,6 @@ export default async function AdminVerificationsPage({
                       {new Date(item.submittedAt).toLocaleString()}
                     </td>
                     <td className="px-4 py-3 text-slate-700">#{item.attemptNumber}</td>
-                    <td className="px-4 py-3">
-                      {item.preCheckPassed === null ? (
-                        <Badge variant="neutral">N/A</Badge>
-                      ) : item.preCheckPassed ? (
-                        <Badge variant="info">Passed (Sim)</Badge>
-                      ) : (
-                        <Badge variant="warning">Flagged (Sim)</Badge>
-                      )}
-                    </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={item.status} />
                     </td>

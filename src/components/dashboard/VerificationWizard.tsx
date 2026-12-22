@@ -282,7 +282,6 @@ export function VerificationWizard({
 
   // If application is currently submitted/under review or already verified, show read-only status summary.
   if (!overview.canSubmit) {
-    const preCheck = overview.latestApplication?.preCheckResult
     return (
       <Card>
         <CardHeader>
@@ -290,34 +289,10 @@ export function VerificationWizard({
           <CardDescription>
             {overview.accountStatus === 'VERIFIED'
               ? 'Your identity has been approved.'
-              : `Submitted attempt #${overview.latestApplication?.attemptNumber ?? 1}.`}
+              : `Submitted attempt #${overview.latestApplication?.attemptNumber ?? 1}. An administrator will review your documents shortly.`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
-          {preCheck ? (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-slate-900">Automated pre-check (simulated)</p>
-                <Badge variant={preCheck.allChecksPassed ? 'info' : 'warning'}>
-                  {preCheck.allChecksPassed ? 'Checks Passed (Simulated)' : 'Attention Needed'}
-                </Badge>
-              </div>
-              <ul className="mt-2 space-y-1 text-xs text-slate-700">
-                <li>CNIC format valid: {preCheck.cnicFormatValid ? 'Yes' : 'No'}</li>
-                <li>Age 18+ eligible: {preCheck.ageEligible ? 'Yes' : 'No'}</li>
-                <li>
-                  Required documents present: {preCheck.requiredDocumentsPresent ? 'Yes' : 'No'}
-                </li>
-                <li>Images decodable: {preCheck.imagesDecodable ? 'Yes' : 'No'}</li>
-                <li>Passkey registered: {preCheck.passkeyExists ? 'Yes' : 'No'}</li>
-              </ul>
-              <p className="mt-2 text-xs text-slate-500">
-                This simulated pre-check never grants automatic approval; an administrator reviews
-                all submissions.
-              </p>
-            </div>
-          ) : null}
-
           <Link
             href="/dashboard"
             className="inline-flex h-9 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 hover:bg-slate-50"
