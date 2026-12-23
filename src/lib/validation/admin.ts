@@ -39,6 +39,22 @@ export const reviewApplicationActionSchema = z.discriminatedUnion('action', [
       .min(5, 'Explain what additional information is needed (at least 5 characters)')
       .max(1000, 'Message is too long'),
   }),
+  z.object({
+    action: z.literal('OVERRIDE_APPROVE'),
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Provide a clear override reason (at least 5 characters)')
+      .max(1000, 'Override reason is too long'),
+  }),
+  z.object({
+    action: z.literal('OVERRIDE_REJECT'),
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Provide a clear override reason (at least 5 characters)')
+      .max(1000, 'Override reason is too long'),
+  }),
 ])
 
 export const adminUserListQuerySchema = paginationSchema.extend({

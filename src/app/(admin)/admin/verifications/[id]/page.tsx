@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Sparkles } from 'lucide-react'
 import type { FaceComparisonStatus } from '@/server/providers/gemini-face-comparison'
+import { AiVerificationAuditCard } from '@/components/admin/AiVerificationAuditCard'
 import {
   DocumentPreviewGrid,
   VerificationReviewActions,
@@ -80,7 +81,9 @@ export default async function AdminVerificationDetailPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={detail.status} />
+          {detail.isAutoApproved ? <Badge variant="success">Auto-Approved by AI</Badge> : null}
           {detail.isAutoRejected ? <Badge variant="danger">Auto-Rejected by AI</Badge> : null}
+          {detail.aiVerification?.override ? <Badge variant="warning">Admin Overridden</Badge> : null}
           <Link
             href={`/admin/users/${detail.applicant.userId}`}
             className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900 hover:bg-slate-50"
@@ -171,6 +174,13 @@ export default async function AdminVerificationDetailPage({
           </CardContent>
         </Card>
       </div>
+
+      <AiVerificationAuditCard
+        audit={detail.aiVerification}
+        currentStatus={detail.status}
+        canOverride={detail.canOverrideAiDecision}
+        overrideEndpoint={`/api/admin/verifications/${detail.id}/review`}
+      />
 
       <Card>
         <CardHeader>

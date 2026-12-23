@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Calendar, ChevronRight, ShieldCheck, Tag } from 'lucide-react'
 import type { Metadata } from 'next'
+import { AiShoppingAssistant } from '@/components/marketplace/AiShoppingAssistant'
 import { ListingActions } from '@/components/marketplace/ListingActions'
 import { ListingGallery } from '@/components/marketplace/ListingGallery'
 import { ProductCard } from '@/components/marketplace/ProductCard'
@@ -181,6 +182,8 @@ export default async function PublicListingDetailPage({
               accountStatus: actor.kind === 'anonymous' ? null : actor.accountStatus,
             }}
           />
+
+          <AiShoppingAssistant listingId={listing.id} listingTitle={listing.title} />
         </div>
       </div>
 

@@ -115,5 +115,9 @@ export const Listings: CollectionConfig = {
       type: 'date',
       index: true,
     },
+    {
+      name: 'aiVerification',
+      type: 'json',
+    },
   ],
 }

@@ -9,7 +9,9 @@ export const adminReviewQueueQuerySchema = paginationSchema.extend({
   sort: z.enum(['oldest', 'newest']).default('oldest'),
 })
 
-const reviewExpectedStatusField = z.enum(['PENDING', 'UNDER_REVIEW']).optional()
+const reviewExpectedStatusField = z
+  .enum(['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'])
+  .optional()
 
 export const adminReviewListingActionSchema = z.discriminatedUnion('action', [
   z.object({
@@ -37,6 +39,24 @@ export const adminReviewListingActionSchema = z.discriminatedUnion('action', [
       .trim()
       .min(5, 'Explain what additional information is needed (at least 5 characters)')
       .max(1000, 'Message is too long'),
+  }),
+  z.object({
+    action: z.literal('OVERRIDE_APPROVE'),
+    expectedStatus: reviewExpectedStatusField,
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Provide a clear override reason (at least 5 characters)')
+      .max(1000, 'Override reason is too long'),
+  }),
+  z.object({
+    action: z.literal('OVERRIDE_REJECT'),
+    expectedStatus: reviewExpectedStatusField,
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Provide a clear override reason (at least 5 characters)')
+      .max(1000, 'Override reason is too long'),
   }),
 ])
 

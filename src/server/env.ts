@@ -63,6 +63,8 @@ const envSchema = z.object({
   SEED_ADMIN_FULL_NAME: z.string().optional(),
   SEED_ADMIN_PHONE: z.string().optional(),
   GEMINI_API_KEY: z.string().trim().optional().or(z.literal('')),
+  AI_APPROVAL_CONFIDENCE_THRESHOLD: z.coerce.number().int().min(50).max(100).default(85),
+  AI_REJECTION_CONFIDENCE_THRESHOLD: z.coerce.number().int().min(50).max(100).default(80),
 })
   .superRefine((data, ctx) => {
     if (data.PAYLOAD_SECRET === data.SESSION_SECRET) {

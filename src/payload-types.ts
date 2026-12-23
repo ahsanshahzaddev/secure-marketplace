@@ -258,6 +258,15 @@ export interface Listing {
     | null;
   approvedAt?: string | null;
   submittedAt?: string | null;
+  aiVerification?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -698,6 +707,7 @@ export interface ListingsSelect<T extends boolean = true> {
       };
   approvedAt?: T;
   submittedAt?: T;
+  aiVerification?: T;
   updatedAt?: T;
   createdAt?: T;
 }

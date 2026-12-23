@@ -74,3 +74,53 @@ export const publicListingQuerySchema = z
   )
 
 export type PublicListingQueryInput = z.infer<typeof publicListingQuerySchema>
+
+export const AI_ASSISTANT_MAX_MESSAGE_LENGTH = 500
+export const AI_ASSISTANT_MAX_HISTORY_ITEMS = 8
+export const AI_ASSISTANT_MAX_HISTORY_ITEM_LENGTH = 1200
+
+const noControlChars = (label: string) =>
+  z
+    .string()
+    .trim()
+    .refine(
+      (v) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(v),
+      `${label} contains invalid control characters`,
+    )
+
+export const aiAssistantHistoryItemSchema = z
+  .object({
+    role: z.enum(['user', 'assistant']),
+    content: noControlChars('Message')
+      .refine((v) => v.length >= 1, 'History message cannot be empty')
+      .refine(
+        (v) => v.length <= AI_ASSISTANT_MAX_HISTORY_ITEM_LENGTH,
+        `History message must be at most ${AI_ASSISTANT_MAX_HISTORY_ITEM_LENGTH} characters`,
+      ),
+  })
+  .strict()
+
+export const aiShoppingAssistantRequestSchema = z
+  .object({
+    listingId: z.union([
+      z.number().int('Invalid listing ID').positive('Invalid listing ID'),
+      z.string().trim().min(1, 'Listing ID is required').max(120, 'Invalid listing ID'),
+    ]),
+    message: noControlChars('Question')
+      .refine((v) => v.length >= 1, 'Please enter a question')
+      .refine(
+        (v) => v.length <= AI_ASSISTANT_MAX_MESSAGE_LENGTH,
+        `Question must be at most ${AI_ASSISTANT_MAX_MESSAGE_LENGTH} characters`,
+      ),
+    history: z
+      .array(aiAssistantHistoryItemSchema)
+      .max(
+        AI_ASSISTANT_MAX_HISTORY_ITEMS,
+        `At most ${AI_ASSISTANT_MAX_HISTORY_ITEMS} recent messages may be included`,
+      )
+      .optional()
+      .default([]),
+  })
+  .strict()
+
+export type AiShoppingAssistantRequestInput = z.infer<typeof aiShoppingAssistantRequestSchema>

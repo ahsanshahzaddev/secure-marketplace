@@ -1,4 +1,5 @@
 import { isMinimumAge18 } from '@/lib/validation/verification'
+import type { AiVerificationAuditRecord } from './ai-verification-engine'
 import type { FaceComparisonResult } from './gemini-face-comparison'
 
 export interface IdentityPreCheckInput {
@@ -23,6 +24,7 @@ export interface IdentityPreCheckResult {
   allChecksPassed: boolean
   notes: string[]
   faceComparison?: FaceComparisonResult
+  aiVerification?: AiVerificationAuditRecord
 }
 
 export interface IdentityCheckProvider {

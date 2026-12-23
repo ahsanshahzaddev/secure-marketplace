@@ -7,6 +7,7 @@ import {
 } from '@/lib/validation/admin'
 import type { User, VerificationApplication } from '@/payload-types'
 import { emailProvider } from '../providers/email'
+import type { AiVerificationAuditRecord } from '../providers/ai-verification-engine'
 import { AI_AUTO_REJECTION_REASON } from '../providers/gemini-face-comparison'
 import type { IdentityPreCheckResult } from '../providers/identity-check'
 import { defaultRateLimitStore } from '../security/rate-limit'
@@ -62,10 +63,13 @@ export interface AdminVerificationDetailDto {
   id: number
   status: VerificationApplication['status']
   isAutoRejected: boolean
+  isAutoApproved: boolean
+  canOverrideAiDecision: boolean
   attemptNumber: number
   submittedAt: string
   infoRequestMessage: string | null
   preCheckResult: IdentityPreCheckResult | null
+  aiVerification: AiVerificationAuditRecord | null
   decisions: AdminVerificationDecisionDto[]
   applicant: {
     userId: number
@@ -146,25 +150,46 @@ function getRelId(rel: number | { id: number } | null | undefined): number | nul
 function isApplicationAutoRejected(doc: VerificationApplication): boolean {
   if (doc.status !== 'REJECTED') return false
   const preCheck = doc.preCheckResult as IdentityPreCheckResult | null | undefined
+  if (preCheck?.aiVerification?.override) return false
+  if (preCheck?.aiVerification?.autoApplied && preCheck.aiVerification.decision === 'REJECTED') {
+    return true
+  }
   if (preCheck?.faceComparison?.autoRejected === true) {
     return true
   }
   const decisions = Array.isArray(doc.decisions) ? doc.decisions : []
-  return decisions.some((d) => d.decision === 'REJECTED' && d.reason === AI_AUTO_REJECTION_REASON)
+  return decisions.some(
+    (d) =>
+      d.decision === 'REJECTED' &&
+      (d.reason === AI_AUTO_REJECTION_REASON ||
+        d.reason.startsWith('Automatically rejected by AI')),
+  )
+}
+
+function isApplicationAutoApproved(doc: VerificationApplication): boolean {
+  if (doc.status !== 'APPROVED') return false
+  const preCheck = doc.preCheckResult as IdentityPreCheckResult | null | undefined
+  if (preCheck?.aiVerification?.override) return false
+  return Boolean(
+    preCheck?.aiVerification?.autoApplied && preCheck.aiVerification.decision === 'APPROVED',
+  )
 }
 
 function mapDecisions(doc: VerificationApplication): AdminVerificationDecisionDto[] {
   const raw = Array.isArray(doc.decisions) ? doc.decisions : []
   const applicantUserId = getRelId(doc.user)
-  const autoRejectedFlag = isApplicationAutoRejected(doc)
+  const preCheck = doc.preCheckResult as IdentityPreCheckResult | null | undefined
+  const hasAutoDecision =
+    Boolean(preCheck?.aiVerification?.autoApplied) || Boolean(preCheck?.faceComparison?.autoRejected)
 
   return raw.map((d) => {
     const deciderObj = typeof d.decidedBy === 'object' && d.decidedBy !== null ? d.decidedBy : null
     const decidedById = deciderObj ? deciderObj.id : Number(d.decidedBy)
     const isAutomated =
-      d.decision === 'REJECTED' &&
-      (d.reason === AI_AUTO_REJECTION_REASON ||
-        (autoRejectedFlag && applicantUserId !== null && decidedById === applicantUserId))
+      d.reason === AI_AUTO_REJECTION_REASON ||
+      d.reason.startsWith('Automatically rejected by AI') ||
+      d.reason.startsWith('Automatically approved by AI') ||
+      (hasAutoDecision && applicantUserId !== null && decidedById === applicantUserId)
     const decidedByLabel = isAutomated
       ? 'Automated AI Verification (Gemini)'
       : deciderObj
@@ -491,14 +516,25 @@ export async function getVerificationApplicationDetail(
       decisions: mapDecisions(a),
     }))
 
+  const preCheckTyped = (app.preCheckResult as IdentityPreCheckResult | null | undefined) ?? null
+  const aiVerification = preCheckTyped?.aiVerification ?? null
+  const autoRejected = isApplicationAutoRejected(app)
+  const autoApproved = isApplicationAutoApproved(app)
+  const canOverrideAiDecision =
+    Boolean(aiVerification?.autoApplied || preCheckTyped?.faceComparison?.autoRejected) &&
+    (app.status === 'APPROVED' || app.status === 'REJECTED')
+
   return {
     id: app.id,
     status: app.status,
-    isAutoRejected: isApplicationAutoRejected(app),
+    isAutoRejected: autoRejected,
+    isAutoApproved: autoApproved,
+    canOverrideAiDecision,
     attemptNumber: app.attemptNumber,
     submittedAt: app.submittedAt,
     infoRequestMessage: app.infoRequestMessage ?? null,
-    preCheckResult: (app.preCheckResult as IdentityPreCheckResult | null | undefined) ?? null,
+    preCheckResult: preCheckTyped,
+    aiVerification,
     decisions: mapDecisions(app),
     applicant: {
       userId: userDoc.id,
@@ -610,6 +646,90 @@ export async function reviewVerificationApplication(
           req,
           data: { accountStatus: 'UNDER_REVIEW' },
         })
+      }
+      return
+    }
+
+    if (input.action === 'OVERRIDE_APPROVE' || input.action === 'OVERRIDE_REJECT') {
+      const currentPreCheck =
+        (app.preCheckResult as IdentityPreCheckResult | null | undefined) ?? null
+      const currentAi = currentPreCheck?.aiVerification ?? null
+      const wasAiDecided =
+        Boolean(currentAi?.autoApplied) || Boolean(currentPreCheck?.faceComparison?.autoRejected)
+
+      if (!wasAiDecided || (app.status !== 'APPROVED' && app.status !== 'REJECTED')) {
+        throw new ConflictError(
+          'Override is only available for applications that received an automated AI decision.',
+        )
+      }
+
+      const nextAppStatus: VerificationApplication['status'] =
+        input.action === 'OVERRIDE_APPROVE' ? 'APPROVED' : 'REJECTED'
+
+      const updatedAi: AiVerificationAuditRecord | undefined = currentAi
+        ? {
+            ...currentAi,
+            override: {
+              overriddenById: admin.userId,
+              overriddenByLabel: `${admin.displayName} (${admin.email})`,
+              overriddenAt: nowIso,
+              previousStatus: app.status,
+              newStatus: nextAppStatus,
+              reason: input.reason,
+            },
+          }
+        : undefined
+
+      const updatedPreCheck = currentPreCheck
+        ? {
+            ...currentPreCheck,
+            aiVerification: updatedAi,
+          }
+        : undefined
+
+      await payload.update({
+        collection: 'verification-applications',
+        id: app.id,
+        overrideAccess: true,
+        req,
+        data: {
+          status: nextAppStatus,
+          preCheckResult: updatedPreCheck as unknown as Record<string, unknown> | undefined,
+          decisions: [
+            ...existingDecisions,
+            {
+              decision: nextAppStatus,
+              reason: `[Admin Override] ${input.reason}`,
+              decidedBy: admin.userId,
+              decidedAt: nowIso,
+            },
+          ],
+        },
+      })
+
+      if (userDoc.accountStatus !== 'SUSPENDED') {
+        await payload.update({
+          collection: 'users',
+          id: userDoc.id,
+          overrideAccess: true,
+          req,
+          data:
+            nextAppStatus === 'APPROVED'
+              ? { accountStatus: 'VERIFIED', verifiedAt: nowIso }
+              : { accountStatus: 'REJECTED' },
+        })
+      }
+
+      emailNotification = {
+        to: userDoc.email,
+        subject:
+          nextAppStatus === 'APPROVED'
+            ? 'Your SLX identity verification is approved'
+            : 'Update on your SLX identity verification',
+        text:
+          nextAppStatus === 'APPROVED'
+            ? `Hello ${userDoc.displayName},\n\nAn administrator has reviewed and approved your identity verification application (#${app.attemptNumber}). Your account is now VERIFIED.`
+            : `Hello ${userDoc.displayName},\n\nAn administrator has reviewed your identity verification application (#${app.attemptNumber}) and rejected it.\n\nReason: ${input.reason}`,
       }
       return
     }

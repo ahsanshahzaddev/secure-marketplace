@@ -1,13 +1,24 @@
 import { submitVerificationSchema, type FileKind } from '@/lib/validation/verification'
 import type { StoredFile, VerificationApplication } from '@/payload-types'
 import {
+  formatAiApprovalReason,
+  formatAiRejectionReason,
+  makeAiErrorAuditRecord,
+  makeNeedsReviewAuditRecord,
+  type AiVerificationAuditRecord,
+} from '../providers/ai-verification-engine'
+import {
   AI_AUTO_REJECTION_REASON,
-  compareFacesWithGemini,
   makeUnavailableFaceComparisonResult,
-  shouldAutoRejectFaceComparison,
   type CompareFacesInput,
   type FaceComparisonResult,
 } from '../providers/gemini-face-comparison'
+import {
+  runAutonomousProfileVerification,
+  type RunProfileAiVerificationInput,
+  type RunProfileAiVerificationOptions,
+  type RunProfileAiVerificationOutput,
+} from '../providers/gemini-profile-verification'
 import { identityCheckProvider, type IdentityPreCheckResult } from '../providers/identity-check'
 import { defaultRateLimitStore } from '../security/rate-limit'
 import { canDecodeStoredImage, readPrivateFileBytes } from '../storage/files'
@@ -55,10 +66,11 @@ function getRelId(rel: number | { id: number } | null | undefined): number | nul
 
 function stripInternalAiFromPreCheck(
   raw: IdentityPreCheckResult | null | undefined,
-): Omit<IdentityPreCheckResult, 'faceComparison'> | null {
+): Omit<IdentityPreCheckResult, 'faceComparison' | 'aiVerification'> | null {
   if (!raw) return null
-  const { faceComparison: _omitted, ...safePreCheck } = raw
-  void _omitted
+  const { faceComparison: _omitFace, aiVerification: _omitAi, ...safePreCheck } = raw
+  void _omitFace
+  void _omitAi
   return safePreCheck
 }
 
@@ -179,6 +191,14 @@ export interface SubmitVerificationOptions {
    * Optional test hook for injecting a mocked face-comparison implementation.
    */
   compareFaces?: (input: CompareFacesInput) => Promise<FaceComparisonResult>
+  /**
+   * Optional test hook for injecting a mocked autonomous profile verification run.
+   */
+  runProfileAi?: (input: RunProfileAiVerificationInput) => Promise<RunProfileAiVerificationOutput>
+  /**
+   * Optional test hook for mocking only the Gemini CNIC front/back document check.
+   */
+  generateDocumentCheckText?: RunProfileAiVerificationOptions['generateDocumentCheckText']
 }
 
 export async function submitVerificationApplication(
@@ -251,49 +271,101 @@ export async function submitVerificationApplication(
     passkeyExists: false,
   })
 
-  // Experimental Gemini AI face comparison: only send images when explicit consent is granted.
-  // Never block verification submission if Gemini is unavailable, times out, or errors.
+  // Autonomous AI profile verification (CNIC front/back + face comparison).
+  // Runs ONLY when user grants explicit AI consent; never blocks submission on API failure.
   let faceComparison: FaceComparisonResult
+  let aiAudit: AiVerificationAuditRecord
+
   if (!input.aiFaceComparisonConsent) {
     faceComparison = makeUnavailableFaceComparisonResult(
       'AI comparison was not run because user consent was not provided.',
     )
+    aiAudit = makeNeedsReviewAuditRecord({
+      verificationType: 'PROFILE',
+      summary: 'AI verification was skipped because user consent was not provided.',
+      reasons: ['User did not consent to automated AI verification; routed for manual review.'],
+      checks: [
+        {
+          name: 'user_ai_consent',
+          status: 'SKIPPED',
+          explanation: 'User opted out of automated AI verification.',
+        },
+      ],
+    })
   } else {
     try {
-      const [cnicFrontBuffer, selfieBuffer] = await Promise.all([
+      const [cnicFrontBuffer, cnicBackBuffer, selfieBuffer] = await Promise.all([
         readPrivateFileBytes(frontFile.storageKey),
+        readPrivateFileBytes(backFile.storageKey),
         readPrivateFileBytes(selfieFile.storageKey),
       ])
-      const runComparison = options.compareFaces ?? compareFacesWithGemini
-      faceComparison = await runComparison({
+
+      const profileAiInput: RunProfileAiVerificationInput = {
+        cnicNumber: input.cnicNumber,
+        dateOfBirth: input.dateOfBirth,
+        fullName: user.fullName,
         cnicFrontBuffer,
         cnicFrontMimeType: frontFile.mimeType,
+        cnicBackBuffer,
+        cnicBackMimeType: backFile.mimeType,
         selfieBuffer,
         selfieMimeType: selfieFile.mimeType,
-      })
+        consentGranted: true,
+      }
+
+      const aiOutput = options.runProfileAi
+        ? await options.runProfileAi(profileAiInput)
+        : await runAutonomousProfileVerification(profileAiInput, {
+            compareFaces: options.compareFaces,
+            generateDocumentCheckText: options.generateDocumentCheckText,
+            // In automated tests where only compareFaces is mocked, avoid hitting real Gemini.
+            apiKey:
+              options.compareFaces && !options.generateDocumentCheckText
+                ? ''
+                : process.env.NODE_ENV === 'test' && !options.generateDocumentCheckText
+                  ? ''
+                  : undefined,
+          })
+
+      faceComparison = aiOutput.faceComparison
+      aiAudit = aiOutput.audit
     } catch (error) {
       if (process.env.NODE_ENV !== 'test') {
-        console.error('[verification] AI face comparison step failed:', {
+        console.error('[verification] Autonomous AI profile verification step failed:', {
           timestamp: new Date().toISOString(),
           errorName: error instanceof Error ? error.name : 'UnknownError',
           errorMessage: error instanceof Error ? error.message.slice(0, 300) : String(error),
         })
       }
       faceComparison = makeUnavailableFaceComparisonResult('AI comparison could not be completed.')
+      aiAudit = makeAiErrorAuditRecord({
+        verificationType: 'PROFILE',
+        summary: 'AI verification encountered a technical error; retry or admin review required.',
+        reasons: ['Unexpected error during automated AI verification; no decision fabricated.'],
+      })
     }
   }
 
-  const autoRejected = shouldAutoRejectFaceComparison(
-    faceComparison,
-    input.aiFaceComparisonConsent === true,
-  )
+  const autoApproved = aiAudit.decision === 'APPROVED' && aiAudit.autoApplied
+  const autoRejected = aiAudit.decision === 'REJECTED' && aiAudit.autoApplied
+  const initialAppStatus: VerificationApplication['status'] = autoApproved
+    ? 'APPROVED'
+    : autoRejected
+      ? 'REJECTED'
+      : 'SUBMITTED'
+
+  const autoDecisionReason = autoApproved
+    ? formatAiApprovalReason(aiAudit)
+    : autoRejected
+      ? faceComparison.autoRejected
+        ? AI_AUTO_REJECTION_REASON
+        : formatAiRejectionReason(aiAudit)
+      : null
 
   const preCheckResult: IdentityPreCheckResult = {
     ...basePreCheck,
-    faceComparison: {
-      ...faceComparison,
-      autoRejected,
-    },
+    faceComparison,
+    aiVerification: aiAudit,
   }
 
   const previousApps = await payload.find({
@@ -311,7 +383,7 @@ export async function submitVerificationApplication(
     overrideAccess: true,
     data: {
       user: user.id,
-      status: autoRejected ? 'REJECTED' : 'SUBMITTED',
+      status: initialAppStatus,
       cnicNumber: input.cnicNumber,
       dateOfBirth: input.dateOfBirth,
       address: input.address,
@@ -319,18 +391,44 @@ export async function submitVerificationApplication(
       preCheckResult: preCheckResult as unknown as Record<string, unknown>,
       submittedAt: nowIso,
       attemptNumber,
-      decisions: autoRejected
-        ? [
-            {
-              decision: 'REJECTED',
-              reason: AI_AUTO_REJECTION_REASON,
-              decidedBy: user.id,
-              decidedAt: nowIso,
-            },
-          ]
-        : undefined,
+      decisions:
+        autoApproved && autoDecisionReason
+          ? [
+              {
+                decision: 'APPROVED',
+                reason: autoDecisionReason,
+                decidedBy: user.id,
+                decidedAt: nowIso,
+              },
+            ]
+          : autoRejected && autoDecisionReason
+            ? [
+                {
+                  decision: 'REJECTED',
+                  reason: autoDecisionReason,
+                  decidedBy: user.id,
+                  decidedAt: nowIso,
+                },
+              ]
+            : undefined,
     },
   })
+
+  // Record exact application ID in the audit record
+  if (aiAudit.targetId === null) {
+    const stampedAudit: AiVerificationAuditRecord = { ...aiAudit, targetId: createdApp.id }
+    await payload.update({
+      collection: 'verification-applications',
+      id: createdApp.id,
+      overrideAccess: true,
+      data: {
+        preCheckResult: {
+          ...preCheckResult,
+          aiVerification: stampedAudit,
+        } as unknown as Record<string, unknown>,
+      },
+    })
+  }
 
   // Attach chosen files to the new application, and supersede any replaced KYC uploads
   // so old documents remain accessible to admins while users lose access via GET /api/files/[id].
@@ -365,7 +463,8 @@ export async function submitVerificationApplication(
     id: user.id,
     overrideAccess: true,
     data: {
-      accountStatus: autoRejected ? 'REJECTED' : 'UNDER_REVIEW',
+      accountStatus: autoApproved ? 'VERIFIED' : autoRejected ? 'REJECTED' : 'UNDER_REVIEW',
+      verifiedAt: autoApproved ? nowIso : undefined,
       city: input.city,
     },
   })

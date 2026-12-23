@@ -11,6 +11,7 @@ import {
 } from '@/lib/validation/admin-products'
 import { EVIDENCE_FILE_KINDS, normalizeCategoryKey, type ListingAvailability, type ListingCondition, type ListingStatus } from '@/lib/validation/listings'
 import type { Category, Listing, ListingRevision, StoredFile, User } from '@/payload-types'
+import type { AiVerificationAuditRecord } from '../providers/ai-verification-engine'
 import { emailProvider } from '../providers/email'
 import { defaultRateLimitStore } from '../security/rate-limit'
 import { assertAdmin, type AccountStatus, type Actor } from './actor'
@@ -124,6 +125,8 @@ export interface AdminProductDetailDto {
   activeRevisionId: number | null
   canRestore: boolean
   restoreBlockedReason: string | null
+  aiVerification: AiVerificationAuditRecord | null
+  canOverrideAiDecision: boolean
 }
 
 export interface AdminRevisionReviewDetailDto {
@@ -188,9 +191,14 @@ function mapDecisions(
     const deciderObj =
       typeof d.decidedBy === 'object' && d.decidedBy !== null ? (d.decidedBy as User) : null
     const decidedById = deciderObj ? deciderObj.id : Number(d.decidedBy)
-    const decidedByLabel = deciderObj
-      ? `${deciderObj.displayName} (${deciderObj.email})`
-      : `Admin #${decidedById}`
+    const isAutomated =
+      d.reason.startsWith('Automatically approved by AI') ||
+      d.reason.startsWith('Automatically rejected by AI')
+    const decidedByLabel = isAutomated
+      ? 'Automated AI Verification (Gemini)'
+      : deciderObj
+        ? `${deciderObj.displayName} (${deciderObj.email})`
+        : `Admin #${decidedById}`
     return {
       decision: d.decision,
       reason: d.reason,
@@ -540,6 +548,13 @@ export async function getAdminProductDetail(
     activeRevisionId: activeRevision?.id ?? null,
     canRestore: restoreCheck.ok,
     restoreBlockedReason: restoreCheck.reason,
+    aiVerification:
+      (listing.aiVerification as AiVerificationAuditRecord | null | undefined) ?? null,
+    canOverrideAiDecision:
+      Boolean(
+        (listing.aiVerification as AiVerificationAuditRecord | null | undefined)?.autoApplied,
+      ) &&
+      (listing.status === 'APPROVED' || listing.status === 'REJECTED'),
   }
 }
 
@@ -672,6 +687,130 @@ export async function reviewListingSubmission(
       throw new ConflictError(
         `Listing status changed concurrently (expected ${input.expectedStatus}, found ${listing.status}). Refresh and try again.`,
       )
+    }
+
+    if (input.action === 'OVERRIDE_APPROVE' || input.action === 'OVERRIDE_REJECT') {
+      const currentAi =
+        (listing.aiVerification as AiVerificationAuditRecord | null | undefined) ?? null
+      if (
+        !currentAi?.autoApplied ||
+        (listing.status !== 'APPROVED' && listing.status !== 'REJECTED')
+      ) {
+        throw new ConflictError(
+          'Override is only available for listings that received an automated AI decision.',
+        )
+      }
+
+      const sellerObj =
+        typeof listing.seller === 'object' && listing.seller !== null
+          ? (listing.seller as User)
+          : null
+      const sellerDoc =
+        sellerObj ??
+        (getRelId(listing.seller)
+          ? await payload
+              .findByID({
+                collection: 'users',
+                id: getRelId(listing.seller)!,
+                overrideAccess: true,
+                req,
+              })
+              .catch(() => null)
+          : null)
+      if (!sellerDoc) {
+        throw new NotFoundError('Seller account not found.')
+      }
+
+      const nextOverrideStatus: ListingStatus =
+        input.action === 'OVERRIDE_APPROVE' ? 'APPROVED' : 'REJECTED'
+
+      if (nextOverrideStatus === 'APPROVED') {
+        const catId = getRelId(listing.category)
+        const categoryDoc = catId
+          ? await payload
+              .findByID({ collection: 'categories', id: catId, overrideAccess: true, req })
+              .catch(() => null)
+          : null
+        const filesRes = await payload.find({
+          collection: 'stored-files',
+          where: {
+            and: [{ listing: { equals: listing.id } }, { supersededAt: { exists: false } }],
+          },
+          limit: 50,
+          overrideAccess: true,
+          req,
+        })
+        const split = splitStoredFiles(filesRes.docs)
+        const completeness = await checkListingCompletenessForApproval({
+          listing,
+          sellerAccountStatus: sellerDoc.accountStatus as AccountStatus,
+          category: categoryDoc,
+          photosCount: split.photos.length,
+          evidenceCount: split.evidenceFiles.length,
+        })
+        if (!completeness.ok) {
+          throw new ConflictError(completeness.reason ?? 'Listing cannot be approved.')
+        }
+      }
+
+      const nowIso = new Date().toISOString()
+      const existingDecisions = (Array.isArray(listing.decisions) ? listing.decisions : []).map(
+        (d) => ({
+          decision: d.decision,
+          reason: d.reason,
+          decidedBy: getRelId(d.decidedBy) ?? admin.userId,
+          decidedAt: d.decidedAt,
+        }),
+      )
+
+      const updatedAi: AiVerificationAuditRecord = {
+        ...currentAi,
+        override: {
+          overriddenById: admin.userId,
+          overriddenByLabel: `${admin.displayName} (${admin.email})`,
+          overriddenAt: nowIso,
+          previousStatus: listing.status,
+          newStatus: nextOverrideStatus,
+          reason: input.reason,
+        },
+      }
+
+      await payload.update({
+        collection: 'listings',
+        id: listing.id,
+        overrideAccess: true,
+        req,
+        data: {
+          status: nextOverrideStatus,
+          approvedAt: nextOverrideStatus === 'APPROVED' ? nowIso : listing.approvedAt,
+          rejectionReason:
+            nextOverrideStatus === 'REJECTED' ? `[Admin Override] ${input.reason}` : null,
+          infoRequestMessage: null,
+          aiVerification: updatedAi as unknown as Record<string, unknown>,
+          decisions: [
+            ...existingDecisions,
+            {
+              decision: nextOverrideStatus,
+              reason: `[Admin Override] ${input.reason}`,
+              decidedBy: admin.userId,
+              decidedAt: nowIso,
+            },
+          ],
+        },
+      })
+
+      emailNotice = {
+        to: sellerDoc.email,
+        subject:
+          nextOverrideStatus === 'APPROVED'
+            ? `Your SLX listing "${listing.title}" is approved`
+            : `Update on your SLX listing "${listing.title}"`,
+        text:
+          nextOverrideStatus === 'APPROVED'
+            ? `Hello ${sellerDoc.displayName},\n\nAn administrator reviewed and approved your listing "${listing.title}".`
+            : `Hello ${sellerDoc.displayName},\n\nAn administrator reviewed and rejected your listing "${listing.title}".\n\nReason: ${input.reason}`,
+      }
+      return
     }
 
     const nextStatus = resolveListingTransition(

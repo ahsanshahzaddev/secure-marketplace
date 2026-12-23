@@ -9,7 +9,19 @@ import {
   type ListingStatus,
 } from '@/lib/validation/listings'
 import type { Category, Listing, ListingRevision, StoredFile, User } from '@/payload-types'
+import {
+  formatAiApprovalReason,
+  formatAiRejectionReason,
+  makeAiErrorAuditRecord,
+  type AiVerificationAuditRecord,
+} from '../providers/ai-verification-engine'
+import {
+  runAutonomousProductVerification,
+  type ProductAiFileInput,
+  type RunProductAiVerificationInput,
+} from '../providers/gemini-product-verification'
 import { defaultRateLimitStore } from '../security/rate-limit'
+import { readPrivateFileBytes } from '../storage/files'
 import { assertAdmin, assertOwner, assertVerified, type Actor } from './actor'
 import {
   ConflictError,
@@ -553,10 +565,22 @@ function validateEvidenceNotesRule(evidenceDocs: StoredFile[], ownershipNotes: s
   }
 }
 
+export interface SubmitListingOptions {
+  /**
+   * Optional test hook allowing automated tests to mock autonomous product AI verification.
+   */
+  runProductAi?: (input: RunProductAiVerificationInput) => Promise<AiVerificationAuditRecord>
+  /**
+   * Skip autonomous AI execution (leaves listing PENDING for manual review).
+   */
+  skipAi?: boolean
+}
+
 export async function submitListingForReview(
   actor: Actor,
   listingId: number,
   rawInput?: unknown,
+  options: SubmitListingOptions = {},
 ): Promise<SellerListingDto> {
   const authed = assertVerified(actor)
   const rate = await defaultRateLimitStore.consume(`listing-submit:${authed.userId}`, {
@@ -609,7 +633,7 @@ export async function submitListingForReview(
   const parsed = submitListingFieldsSchema.parse(submissionSource)
   await assertSelectableActiveCategory(parsed.categoryId)
 
-  const { evidence } = await assertOwnedListingFiles({
+  const { photos, evidence } = await assertOwnedListingFiles({
     sellerId: authed.userId,
     listingId,
     photoIds: parsed.photoIds,
@@ -634,6 +658,7 @@ export async function submitListingForReview(
         ownershipNotes: parsed.ownershipNotes || null,
         status: 'PENDING',
         submittedAt: nowIso,
+        aiVerification: null,
       },
     })
 
@@ -645,6 +670,144 @@ export async function submitListingForReview(
       req,
     })
   })
+
+  // Autonomous AI Product Verification (runs after submission is durably persisted as PENDING).
+  // In automated tests without an explicit mock hook, skip real Gemini calls so existing tests remain deterministic.
+  const shouldRunAi = !options.skipAi && (Boolean(options.runProductAi) || process.env.NODE_ENV !== 'test')
+  if (shouldRunAi) {
+    let audit: AiVerificationAuditRecord
+    try {
+      const [categoryDoc, activeCatsRes, photoInputs, evidenceInputs] = await Promise.all([
+        payload
+          .findByID({ collection: 'categories', id: parsed.categoryId, overrideAccess: true })
+          .catch(() => null),
+        payload.find({
+          collection: 'categories',
+          where: { isActive: { equals: true } },
+          limit: 50,
+          overrideAccess: true,
+        }),
+        Promise.all(
+          photos.slice(0, 3).map(async (f): Promise<ProductAiFileInput> => ({
+            buffer: await readPrivateFileBytes(f.storageKey),
+            mimeType: f.mimeType,
+            kind: f.kind,
+          })),
+        ),
+        Promise.all(
+          evidence.slice(0, 2).map(async (f): Promise<ProductAiFileInput> => ({
+            buffer: await readPrivateFileBytes(f.storageKey),
+            mimeType: f.mimeType,
+            kind: f.kind,
+          })),
+        ),
+      ])
+
+      const aiInput: RunProductAiVerificationInput = {
+        listingId,
+        title: parsed.title,
+        description: parsed.description,
+        pricePkr: parsed.price,
+        condition: parsed.condition,
+        categoryName: categoryDoc?.name ?? 'Unknown',
+        availableCategories: activeCatsRes.docs.map((c) => c.name),
+        serialNumber: parsed.serialNumber || undefined,
+        ownershipNotes: parsed.ownershipNotes || undefined,
+        productPhotos: photoInputs,
+        evidenceFiles: evidenceInputs,
+      }
+
+      audit = options.runProductAi
+        ? await options.runProductAi(aiInput)
+        : await runAutonomousProductVerification(aiInput)
+    } catch {
+      audit = makeAiErrorAuditRecord({
+        verificationType: 'PRODUCT',
+        targetId: listingId,
+        summary: 'AI product verification encountered a technical error; retry or admin review required.',
+        reasons: ['Unexpected error reading listing assets or running AI verification; no decision fabricated.'],
+      })
+    }
+
+    // Apply validated decision atomically with stale-state guard so a concurrent admin/seller change is never overwritten.
+    await withPayloadTransaction(payload, async (req) => {
+      const fresh = await payload
+        .findByID({ collection: 'listings', id: listingId, depth: 0, overrideAccess: true, req })
+        .catch(() => null)
+      if (!fresh || fresh.status !== 'PENDING' || fresh.submittedAt !== nowIso) {
+        return
+      }
+
+      const existingDecisions = (Array.isArray(fresh.decisions) ? fresh.decisions : []).map((d) => ({
+        decision: d.decision,
+        reason: d.reason,
+        decidedBy: getRelId(d.decidedBy) ?? authed.userId,
+        decidedAt: d.decidedAt,
+      }))
+      const decisionIso = new Date().toISOString()
+
+      if (audit.decision === 'APPROVED' && audit.autoApplied) {
+        const underReview = resolveListingTransition('PENDING', 'START_REVIEW', 'ADMIN')
+        const approved = resolveListingTransition(underReview, 'APPROVE', 'ADMIN')
+        await payload.update({
+          collection: 'listings',
+          id: listingId,
+          overrideAccess: true,
+          req,
+          data: {
+            status: approved,
+            approvedAt: decisionIso,
+            rejectionReason: null,
+            infoRequestMessage: null,
+            aiVerification: audit as unknown as Record<string, unknown>,
+            decisions: [
+              ...existingDecisions,
+              {
+                decision: 'APPROVED',
+                reason: formatAiApprovalReason(audit),
+                decidedBy: authed.userId,
+                decidedAt: decisionIso,
+              },
+            ],
+          },
+        })
+      } else if (audit.decision === 'REJECTED' && audit.autoApplied) {
+        const underReview = resolveListingTransition('PENDING', 'START_REVIEW', 'ADMIN')
+        const rejected = resolveListingTransition(underReview, 'REJECT', 'ADMIN')
+        const reason = formatAiRejectionReason(audit)
+        await payload.update({
+          collection: 'listings',
+          id: listingId,
+          overrideAccess: true,
+          req,
+          data: {
+            status: rejected,
+            rejectionReason: reason,
+            aiVerification: audit as unknown as Record<string, unknown>,
+            decisions: [
+              ...existingDecisions,
+              {
+                decision: 'REJECTED',
+                reason,
+                decidedBy: authed.userId,
+                decidedAt: decisionIso,
+              },
+            ],
+          },
+        })
+      } else {
+        await payload.update({
+          collection: 'listings',
+          id: listingId,
+          overrideAccess: true,
+          req,
+          data: {
+            aiVerification: audit as unknown as Record<string, unknown>,
+          },
+        })
+      }
+    })
+  }
 
   return getSellerListing(actor, listingId)
 }

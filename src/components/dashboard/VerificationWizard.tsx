@@ -248,12 +248,18 @@ export function VerificationWizard({
       return
     }
 
-    if (res.data?.application?.status === 'REJECTED') {
+    if (res.data?.application?.status === 'APPROVED') {
+      notify({
+        title: 'Identity verified',
+        description: 'Your identity verification was approved automatically by AI review.',
+        variant: 'success',
+      })
+    } else if (res.data?.application?.status === 'REJECTED') {
       notify({
         title: 'Application automatically rejected',
         description:
           res.data.application.rejectionReason ??
-          'AI verification detected a mismatch between your CNIC portrait and selfie. Please review and resubmit.',
+          'AI verification detected a disqualifying issue. Please review and resubmit.',
         variant: 'error',
       })
     } else {

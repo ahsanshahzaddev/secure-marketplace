@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, AlertTriangle } from 'lucide-react'
+import { AiVerificationAuditCard } from '@/components/admin/AiVerificationAuditCard'
 import {
   ListingPhotosGallery,
   OwnershipEvidenceGroupedViewer,
@@ -99,6 +100,14 @@ export default async function AdminProductDetailPage({
           </div>
         </div>
       ) : null}
+
+      <AiVerificationAuditCard
+        audit={listing.aiVerification}
+        currentStatus={listing.status}
+        canOverride={listing.canOverrideAiDecision}
+        overrideEndpoint={`/api/admin/products/review/listing/${listing.id}`}
+        includeExpectedStatus
+      />
 
       <ProductModerationClient
         listingId={listing.id}
